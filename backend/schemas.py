@@ -1,0 +1,42 @@
+from datetime import date
+from typing import Literal, Optional
+
+from pydantic import BaseModel, ConfigDict, Field
+
+# Só estes valores são aceitos. Qualquer outro → erro 422
+Status = Literal["Inscrito", "Em processo", "Aprovado", "Reprovado", "Sem resposta"]
+
+
+class CandidaturaBase(BaseModel):
+    empresa: str = Field(min_length=1, max_length=100, examples=["Porto Digital Labs"])
+    vaga: str = Field(min_length=1, max_length=100, examples=["Estágio em Desenvolvimento"])
+    link: Optional[str] = Field(default=None, max_length=500)
+    data_candidatura: date = Field(default_factory=date.today)
+    status: Status = "Inscrito"
+    descricao_vaga: Optional[str] = None
+    sobre_empresa: Optional[str] = None
+    observacoes: Optional[str] = None
+
+
+class CandidaturaCriar(CandidaturaBase):
+    """O que o usuário envia para CRIAR uma candidatura."""
+    pass
+
+
+class CandidaturaAtualizar(BaseModel):
+    """O que o usuário envia para EDITAR. Tudo opcional: manda só o que quer mudar."""
+    empresa: Optional[str] = Field(default=None, min_length=1, max_length=100)
+    vaga: Optional[str] = Field(default=None, min_length=1, max_length=100)
+    link: Optional[str] = Field(default=None, max_length=500)
+    data_candidatura: Optional[date] = None
+    status: Optional[Status] = None
+    descricao_vaga: Optional[str] = None
+    sobre_empresa: Optional[str] = None
+    observacoes: Optional[str] = None
+
+
+class CandidaturaResposta(CandidaturaBase):
+    """O que a API DEVOLVE (inclui o id)."""
+    id: int
+
+    model_config = ConfigDict(from_attributes=True)
