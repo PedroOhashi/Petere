@@ -181,7 +181,7 @@ async function atualizarCandidatura(c, dados) {
             <div className="hero-texto">
               <span className="selo">petere · do latim, “candidatar-se”</span>
               <h1>
-                Sua busca por estágio, firme como <span className="marca">pedra.</span>
+                Sua busca por emprego, firme como <span className="marca">pedra.</span>
               </h1>
               <p>
                 Organize todas as candidaturas, saiba quem te deixou no vácuo e chegue em cada
