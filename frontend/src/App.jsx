@@ -886,7 +886,12 @@ function MeuPetere({ config, onSalvar }) {
 
         <div className="linha fim">
           {mudou && <span className="suave">Você tem mudanças não salvas</span>}
-          <button type="submit" className="btn-escuro" disabled={salvando || !mudou}>
+          <button
+            type="submit"
+            className="btn-escuro"
+            disabled={salvando || !mudou}
+            title={mudou ? "Salvar a nova cor" : "Escolha uma cor diferente para salvar"}
+          >
             {salvando ? "Salvando…" : "Salvar"}
           </button>
         </div>
