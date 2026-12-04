@@ -48,7 +48,7 @@ O recurso principal é a **Candidatura**: cada vaga a que você se candidatou vi
 
 | Parte | Tecnologias |
 |---|---|
-| Backend | Python, FastAPI, Pydantic, SQLAlchemy, SQLite |
+| Backend | Python, FastAPI, Pydantic, SQLAlchemy, SQLite, pytest |
 | Frontend | React, Vite, CSS |
 | IA | Google Gemini (biblioteca `google-genai`) |
 
@@ -62,6 +62,8 @@ Petere/
 │   ├── schemas.py       # validação (Pydantic)
 │   ├── database.py      # conexão com o SQLite
 │   ├── ia.py            # integração com o Gemini
+│   ├── tests/           # testes automáticos (pytest)
+│   ├── pytest.ini
 │   ├── requirements.txt
 │   └── .env.example     # modelo das variáveis de ambiente
 └── frontend/
@@ -122,6 +124,16 @@ npm run dev
 
 Abra **http://localhost:5173**.
 
+### 4. Testes
+
+Com o ambiente virtual ativo, dentro de `backend`:
+
+```bash
+pytest -v
+```
+
+São 26 testes que verificam o CRUD, os status 201/404/422, as etapas (chave estrangeira e cascade), o tema e a preparação com IA. A IA é simulada nos testes, então eles não gastam a cota nem precisam de internet, e usam um banco temporário em memória, sem tocar no `petere.db`.
+
 > A IA é opcional para testar o resto: sem a chave, todo o site funciona, e só a preparação mostra um aviso de erro.
 
 ---
@@ -163,7 +175,7 @@ Abra **http://localhost:5173**.
 - [x] **Bônus:** segundo recurso ligado por chave estrangeira (Etapas, e também Preparações)
 - [x] **Bônus:** editar pela tela (status, etapas, textos e tema)
 - [ ] Bônus: deploy
-- [ ] Bônus: testes
+- [x] **Bônus:** testes automáticos (26 testes com pytest)
 
 ---
 
