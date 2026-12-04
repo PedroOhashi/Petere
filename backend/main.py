@@ -146,6 +146,34 @@ def apagar_etapa(etapa_id: int, db: Session = Depends(get_db)):
     db.commit()
 
 
+# ---------------- MEU PETERE (configuração do assistente) ----------------
+
+def obter_configuracao(db: Session) -> models.Configuracao:
+    """Busca a configuração (linha id=1). Se ainda não existe, cria a padrão."""
+    config = db.get(models.Configuracao, 1)
+    if config is None:
+        config = models.Configuracao(id=1, cor="musgo")
+        db.add(config)
+        db.commit()
+        db.refresh(config)
+    return config
+
+
+@app.get("/configuracao", response_model=schemas.ConfiguracaoResposta)
+def ver_configuracao(db: Session = Depends(get_db)):
+    return obter_configuracao(db)
+
+
+# PUT = substitui a configuração inteira (nome + cor)
+@app.put("/configuracao", response_model=schemas.ConfiguracaoResposta)
+def salvar_configuracao(dados: schemas.ConfiguracaoBase, db: Session = Depends(get_db)):
+    config = obter_configuracao(db)
+    config.cor = dados.cor
+    db.commit()
+    db.refresh(config)
+    return config
+
+
 # ---------------- PREPARAÇÃO COM IA ----------------
 
 def preparacao_para_resposta(p: models.Preparacao) -> schemas.PreparacaoResposta:

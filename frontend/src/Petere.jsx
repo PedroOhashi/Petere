@@ -1,4 +1,10 @@
-export default function Petere({ humor = "normal", tamanho = 120, cor = "#1F3D24", musgo = "#A6E37F" }) {  const pensando = humor === "pensando";
+import { usePetere } from "./tema";
+
+export default function Petere({ humor = "normal", tamanho = 120, fundoEscuro = false }) {
+  const tema = usePetere();
+  const corCorpo = fundoEscuro ? tema.claro : tema.corpo;
+  const corTufo = fundoEscuro ? tema.claro : tema.tufo;
+  const pensando = humor === "pensando";
   const pupilaY = pensando ? 51 : 56;
 
   return (
@@ -13,14 +19,14 @@ export default function Petere({ humor = "normal", tamanho = 120, cor = "#1F3D24
       <ellipse cx="60" cy="118" rx="36" ry="4" fill="#16301C" opacity="0.14" />
       <g className="petere-flutua">
         {pensando && (
-          <g fill="#16301C">
+          <g fill={corCorpo}>
             <circle cx="98" cy="18" r="3" />
             <circle cx="106" cy="9" r="4" />
             <circle cx="116" cy="0" r="5" />
           </g>
         )}
         {humor === "uau" && (
-          <g stroke="#7DCB55" strokeWidth="3" strokeLinecap="round">
+          <g stroke={tema.tufo} strokeWidth="3" strokeLinecap="round">
             <path d="M14 20 L8 14" />
             <path d="M10 32 L2 31" />
             <path d="M106 22 L113 16" />
@@ -28,14 +34,14 @@ export default function Petere({ humor = "normal", tamanho = 120, cor = "#1F3D24
         )}
 
         {/* Corpo de pedra */}
-        <rect x="27" y="78" width="27" height="32" rx="8" fill={cor} />
-        <rect x="66" y="78" width="27" height="32" rx="8" fill={cor} />
-        <rect x="20" y="34" width="80" height="54" rx="12" fill={cor} />
-        <rect x="92" y="50" width="13" height="24" rx="6" fill={cor} />
-        <rect x="29" y="15" width="46" height="26" rx="8" fill={cor} transform="rotate(-4 52 28)" />
-        <rect x="66" y="22" width="24" height="20" rx="6" fill={cor} transform="rotate(6 78 32)" />
-        <path d="M33 16 C36 7 46 6 50 12 C54 6 62 8 62 15 Z" fill={musgo} />
-        <g fill="#3C6B45">
+        <rect x="27" y="78" width="27" height="32" rx="8" fill={corCorpo} />
+        <rect x="66" y="78" width="27" height="32" rx="8" fill={corCorpo} />
+        <rect x="20" y="34" width="80" height="54" rx="12" fill={corCorpo} />
+        <rect x="92" y="50" width="13" height="24" rx="6" fill={corCorpo} />
+        <rect x="29" y="15" width="46" height="26" rx="8" fill={corCorpo} transform="rotate(-4 52 28)" />
+        <rect x="66" y="22" width="24" height="20" rx="6" fill={corCorpo} transform="rotate(6 78 32)" />
+        <path d="M33 16 C36 7 46 6 50 12 C54 6 62 8 62 15 Z" fill={corTufo} />
+        <g fill={tema.pinta}>
           <circle cx="31" cy="72" r="2.2" />
           <circle cx="86" cy="40" r="1.8" />
           <circle cx="80" cy="80" r="2" />

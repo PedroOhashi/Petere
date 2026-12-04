@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import Petere from "./Petere";
+import { PetereContexto, TEMAS, aplicarTema } from "./tema";
 import {
   apagarCandidatura,
   apagarEtapa,
@@ -11,6 +12,8 @@ import {
   listarCandidaturas,
   listarEtapas,
   verPreparacao,
+  salvarConfiguracao,
+  verConfiguracao
 } from "./api";
 
 const STATUS = ["Inscrito", "Em processo", "Aprovado", "Reprovado", "Sem resposta"];
@@ -64,6 +67,26 @@ export default function App() {
   const [aviso, setAviso] = useState("");
   const [dica, setDica] = useState(0);
   const [selecionadaId, setSelecionadaId] = useState(null);
+  const [config, setConfig] = useState({ cor: "musgo" });
+
+  // Busca o tema salvo na API
+  useEffect(() => {
+    verConfiguracao().then(setConfig).catch(() => {}); // se falhar, fica o padrão
+  }, []);
+
+  // Sempre que a cor salva muda, pinta o site inteiro
+  useEffect(() => {
+    aplicarTema(config.cor);
+  }, [config.cor]);
+
+  // Cores do mascote para o tema atual
+  const tema = (TEMAS[config.cor] || TEMAS.musgo).mascote;
+
+  async function salvarConfig(dados) {
+    const nova = await salvarConfiguracao(dados); // PUT
+    setConfig(nova);
+    mostrarAviso("Tema do Petere atualizado!");
+  }
 
   useEffect(() => {
     listarCandidaturas()
@@ -133,6 +156,7 @@ async function atualizarCandidatura(c, dados) {
     .filter((c) => !termo || `${c.empresa} ${c.vaga}`.toLowerCase().includes(termo));
 
   return (
+    <PetereContexto.Provider value={tema}>
     <div className="container">
       {/* ---------- Menu ---------- */}
       <nav className="nav" aria-label="Principal">
@@ -143,6 +167,7 @@ async function atualizarCandidatura(c, dados) {
         <div className="nav-links">
           <button className={tela === "inicio" ? "ativo" : ""} onClick={() => setTela("inicio")}>Início</button>
           <button className={tela === "lista" ? "ativo" : ""} onClick={() => setTela("lista")}>Candidaturas</button>
+          <button className={tela === "meu-petere" ? "ativo" : ""} onClick={() => setTela("meu-petere")}>Meu Petere</button>
           <button className="btn-escuro" onClick={() => setTela("nova")}>+ Nova</button>
         </div>
       </nav>
@@ -190,7 +215,7 @@ async function atualizarCandidatura(c, dados) {
               <span>O Petere avisa quando uma empresa passa de 15 dias sem responder.</span>
               <b>{vacuo} no vácuo agora →</b>
             </button>
-            <div className="bento-card broto">
+            <div className="bento-card destaque">
               <span className="num">03</span>
               <strong>Prepare com IA</strong>
               <span>Cole a vaga e o texto da empresa. O Petere monta perguntas e o que destacar.</span>
@@ -205,7 +230,7 @@ async function atualizarCandidatura(c, dados) {
         <main className="entrar">
           <div className="topo">
             <h1>Suas candidaturas</h1>
-            <button className="btn-broto" onClick={() => setTela("nova")}>+ Nova candidatura</button>
+            <button className="btn-destaque" onClick={() => setTela("nova")}>+ Nova candidatura</button>
           </div>
 
           <div className="painel-petere">
@@ -280,17 +305,24 @@ async function atualizarCandidatura(c, dados) {
       {tela === "prep" && selecionada && (
         <Preparacao c={selecionada} onVoltar={() => setTela("detalhe")} />
       )}
+
+      {/* ---------- Tela: Meu Petere ---------- */}
+      {tela === "meu-petere" && (
+        <MeuPetere key={config.cor} config={config} onSalvar={salvarConfig} />
+      )}
+      
       {/* ---------- Tela: Nova ---------- */}
       {tela === "nova" && <NovaCandidatura onSalvar={salvar} onCancelar={() => setTela("lista")} />}
 
       {/* ---------- Aviso flutuante ---------- */}
       {aviso && (
         <div className="aviso" role="status">
-          <Petere tamanho={40} humor="uau" cor="#3B6B3F" musgo="#3B6B3F" />
+          <Petere tamanho={40} humor="uau" fundoEscuro />
           {aviso}
         </div>
       )}
     </div>
+    </PetereContexto.Provider>
   );
 }
 
@@ -643,7 +675,7 @@ function Detalhe({ c, onVoltar, onMudarStatus, onSalvarTextos, onPreparar, onAvi
           <strong>{proxima ? `${proxima.nome} · ${formatarData(proxima.data)}` : "Nenhuma etapa agendada"}</strong>
           <p>O Petere vai ler a vaga e o texto da {c.empresa} e montar um guia de entrevista só seu.</p>
           <button
-            className="btn-broto"
+            className="btn-destaque"
             onClick={onPreparar}
             disabled={!temTexto}
             title={temTexto ? "Gerar guia de entrevista" : "Salve os textos da vaga primeiro"}
@@ -653,7 +685,7 @@ function Detalhe({ c, onVoltar, onMudarStatus, onSalvarTextos, onPreparar, onAvi
           {!temTexto && <small className="dica-lado">Cole e salve os textos da vaga ao lado para liberar.</small>}
 
           <div className="lado-mascote">
-            <Petere tamanho={150} humor={humor} cor="#3B6B3F" musgo="#3B6B3F" />
+            <Petere tamanho={150} humor={humor} fundoEscuro />
           </div>
         </aside>
       </div>
@@ -761,7 +793,7 @@ function Preparacao({ c, onVoltar }) {
               <h2>O que a vaga pede de verdade</h2>
               <ul>{prep.o_que_a_vaga_pede.map((x) => <li key={x}>{x}</li>)}</ul>
             </section>
-            <section className="prep-card broto">
+            <section className="prep-card destaque">
               <h2>Perguntas prováveis</h2>
               <ol>{prep.perguntas_provaveis.map((x) => <li key={x}>{x}</li>)}</ol>
             </section>
@@ -776,6 +808,89 @@ function Preparacao({ c, onVoltar }) {
           </p>
         </>
       )}
+    </main>
+  );
+}
+
+// ---------- Aba "Meu Petere": escolher a cor do tema ----------
+const HUMORES_PREVIA = ["feliz", "normal", "uau", "pensando"];
+
+function MeuPetere({ config, onSalvar }) {
+  const [cor, setCor] = useState(config.cor);
+  const [erro, setErro] = useState("");
+  const [salvando, setSalvando] = useState(false);
+  const [humorIdx, setHumorIdx] = useState(0);
+
+  // Prévia ao vivo do SITE: ao clicar numa cor, a página toda muda na hora.
+  // Se sair da aba sem salvar, volta para a cor salva.
+  useEffect(() => {
+    aplicarTema(cor);
+    return () => aplicarTema(config.cor);
+  }, [cor, config.cor]);
+
+  const mudou = cor !== config.cor;
+
+  async function salvar(e) {
+    e.preventDefault();
+    setSalvando(true);
+    try {
+      await onSalvar({ cor }); // PUT
+      setErro("");
+    } catch (er) {
+      setErro(er.status === 422 ? "Cor inválida." : "Não consegui salvar. A API está rodando?");
+    } finally {
+      setSalvando(false);
+    }
+  }
+
+  return (
+    <main className="entrar meu-petere">
+      {/* Prévia do mascote com a cor que está sendo escolhida */}
+      <PetereContexto.Provider value={TEMAS[cor].mascote}>
+        <section className="previa pontilhado">
+          <div className="balao">
+            <p>Oi! Eu sou o Petere. Escolha a cor que mais combina com você.</p>
+          </div>
+          <button className="previa-botao" onClick={() => setHumorIdx(humorIdx + 1)} aria-label="Ver outro humor">
+            <Petere tamanho={220} humor={HUMORES_PREVIA[humorIdx % HUMORES_PREVIA.length]} />
+          </button>
+          <small>Clique em mim para ver outro humor</small>
+        </section>
+      </PetereContexto.Provider>
+
+      <form className="form" onSubmit={salvar} noValidate>
+        <h1>Meu Petere</h1>
+        <p className="suave">
+          Escolha a cor do seu Petere. Ela muda o site inteiro. Clique numa cor para ver ao vivo e depois em Salvar.
+        </p>
+
+        <fieldset className="temas">
+          <legend>Cor do tema</legend>
+          <div className="temas-grade">
+            {Object.entries(TEMAS).map(([chave, t]) => (
+              <button
+                type="button"
+                key={chave}
+                className={cor === chave ? "tema-opcao ativo" : "tema-opcao"}
+                aria-pressed={cor === chave}
+                onClick={() => setCor(chave)}
+              >
+                <span className="amostra" style={{ background: t.mascote.corpo, boxShadow: `inset 0 -10px 0 ${t.site.destaque}` }} />
+                {t.rotulo}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+
+        {erro && <div className="alerta" role="alert">{erro}</div>}
+
+        <div className="linha fim">
+          {mudou && <span className="suave">Você tem mudanças não salvas</span>}
+          <button type="submit" className="btn-escuro" disabled={salvando || !mudou}>
+            {salvando ? "Salvando…" : "Salvar"}
+          </button>
+        </div>
+      </form>
     </main>
   );
 }

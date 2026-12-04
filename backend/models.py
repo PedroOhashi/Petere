@@ -51,3 +51,9 @@ class Preparacao(Base):
     candidatura_id = Column(Integer, ForeignKey("candidaturas.id"), nullable=False)  # ← chave estrangeira
     conteudo = Column(Text, nullable=False)  # o guia gerado pela IA, guardado como JSON
     criado_em = Column(DateTime, nullable=False, default=datetime.now)
+
+class Configuracao(Base):
+    __tablename__ = "configuracao"
+
+    id = Column(Integer, primary_key=True)
+    cor = Column(String(20), nullable=False, default="musgo")

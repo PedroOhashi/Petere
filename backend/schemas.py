@@ -70,3 +70,14 @@ class PreparacaoResposta(BaseModel):
     o_que_a_vaga_pede: list[str]
     perguntas_provaveis: list[str]
     o_que_destacar: list[str]
+
+    
+CorPetere = Literal["musgo", "pitanga", "oceano", "ametista", "ipe", "grafite"]
+
+
+class ConfiguracaoBase(BaseModel):
+    cor: CorPetere = "musgo"
+
+
+class ConfiguracaoResposta(ConfiguracaoBase):
+    model_config = ConfigDict(from_attributes=True)

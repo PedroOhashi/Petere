@@ -47,3 +47,8 @@ export const verPreparacao = (candidaturaId) =>
 
 export const gerarPreparacao = (candidaturaId) =>
   pedir(`/candidaturas/${candidaturaId}/preparacao`, { method: "POST" });
+
+export const verConfiguracao = () => pedir("/configuracao");
+
+export const salvarConfiguracao = (dados) =>
+  pedir("/configuracao", { method: "PUT", body: JSON.stringify(dados) });
