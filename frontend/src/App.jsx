@@ -1,0 +1,437 @@
+import { useEffect, useRef, useState } from "react";
+import Petere from "./Petere";
+import {
+  apagarCandidatura,
+  criarCandidatura,
+  editarCandidatura,
+  listarCandidaturas,
+} from "./api";
+
+const STATUS = ["Inscrito", "Em processo", "Aprovado", "Reprovado", "Sem resposta"];
+const FILTROS = ["Todas", "Inscrito", "Em processo", "No vácuo", "Aprovado", "Reprovado"];
+const DICAS = [
+  "Mandou currículo há mais de 15 dias e nada? Um follow-up educado costuma destravar a conversa.",
+  "Antes de cada entrevista, releia a vaga e anote 3 exemplos seus que combinam com ela.",
+  "Candidaturas reprovadas também ensinam: anote em que etapa parou para ver o padrão.",
+];
+
+// ---------- Funções de apoio ----------
+function diasDesde(data) {
+  const [ano, mes, dia] = data.split("-").map(Number);
+  const inicio = new Date(ano, mes - 1, dia);
+  const hoje = new Date();
+  hoje.setHours(0, 0, 0, 0);
+  return Math.max(0, Math.round((hoje - inicio) / 86400000));
+}
+
+function noVacuo(c) {
+  return (c.status === "Inscrito" || c.status === "Sem resposta") && diasDesde(c.data_candidatura) > 15;
+}
+
+function textoDias(data) {
+  const d = diasDesde(data);
+  if (d === 0) return "enviada hoje";
+  return `enviada há ${d} ${d === 1 ? "dia" : "dias"}`;
+}
+
+function classeStatus(status) {
+  return "status status-" + status.toLowerCase().replace(" ", "-");
+}
+
+function passaNoFiltro(c, filtro) {
+  if (filtro === "Todas") return true;
+  if (filtro === "No vácuo") return noVacuo(c);
+  return c.status === filtro;
+}
+
+// ---------- App principal ----------
+export default function App() {
+  const [tela, setTela] = useState("inicio");
+  const [candidaturas, setCandidaturas] = useState([]);
+  const [carregando, setCarregando] = useState(true);
+  const [erroApi, setErroApi] = useState("");
+  const [filtro, setFiltro] = useState("Todas");
+  const [busca, setBusca] = useState("");
+  const [aviso, setAviso] = useState("");
+  const [dica, setDica] = useState(0);
+
+  useEffect(() => {
+    listarCandidaturas()
+      .then((dados) => setCandidaturas(dados))
+      .catch(() => setErroApi("Não consegui falar com a API. Ela está rodando?"))
+      .finally(() => setCarregando(false));
+  }, []);
+
+  function mostrarAviso(texto) {
+    setAviso(texto);
+    setTimeout(() => setAviso(""), 2600);
+  }
+
+  async function salvar(dados) {
+    const nova = await criarCandidatura(dados); // POST → 201
+    setCandidaturas((lista) => [nova, ...lista]);
+    setFiltro("Todas");
+    setTela("lista");
+    mostrarAviso("Candidatura salva!");
+  }
+
+  async function trocarStatus(c) {
+    const proximo = STATUS[(STATUS.indexOf(c.status) + 1) % STATUS.length];
+    try {
+      const atualizada = await editarCandidatura(c.id, { status: proximo }); // PATCH
+      setCandidaturas((lista) => lista.map((x) => (x.id === c.id ? atualizada : x)));
+      if (proximo === "Aprovado") mostrarAviso("Aprovado! O Petere tá orgulhoso.");
+    } catch {
+      mostrarAviso("Não consegui mudar o status.");
+    }
+  }
+
+  async function apagar(c) {
+    try {
+      await apagarCandidatura(c.id); // DELETE → 204
+      setCandidaturas((lista) => lista.filter((x) => x.id !== c.id));
+      mostrarAviso("Candidatura apagada");
+    } catch {
+      mostrarAviso("Não consegui apagar.");
+    }
+  }
+
+  const total = candidaturas.length;
+  const vacuo = candidaturas.filter(noVacuo).length;
+  const emProcesso = candidaturas.filter((c) => c.status === "Em processo").length;
+  const aprovadas = candidaturas.filter((c) => c.status === "Aprovado").length;
+
+  const termo = busca.trim().toLowerCase();
+  const visiveis = candidaturas
+    .filter((c) => passaNoFiltro(c, filtro))
+    .filter((c) => !termo || `${c.empresa} ${c.vaga}`.toLowerCase().includes(termo));
+
+  return (
+    <div className="container">
+      {/* ---------- Menu ---------- */}
+      <nav className="nav" aria-label="Principal">
+        <button className="logo" onClick={() => setTela("inicio")}>
+          <Petere tamanho={36} />
+          <span>petere</span>
+        </button>
+        <div className="nav-links">
+          <button className={tela === "inicio" ? "ativo" : ""} onClick={() => setTela("inicio")}>Início</button>
+          <button className={tela === "lista" ? "ativo" : ""} onClick={() => setTela("lista")}>Candidaturas</button>
+          <button className="btn-escuro" onClick={() => setTela("nova")}>+ Nova</button>
+        </div>
+      </nav>
+
+      {erroApi && <div className="alerta">{erroApi}</div>}
+
+      {/* ---------- Tela: Início ---------- */}
+      {tela === "inicio" && (
+        <main className="entrar">
+          <section className="hero">
+            <div className="hero-texto">
+              <span className="selo">petere · do latim, “candidatar-se”</span>
+              <h1>
+                Sua busca por estágio, firme como <span className="marca">pedra.</span>
+              </h1>
+              <p>
+                Organize todas as candidaturas, saiba quem te deixou no vácuo e chegue em cada
+                entrevista preparado. O Petere segura as pontas com você.
+              </p>
+              <div className="linha">
+                <button className="btn-escuro grande" onClick={() => setTela("lista")}>Ver minhas candidaturas →</button>
+                <button className="btn-borda grande" onClick={() => setTela("nova")}>Adicionar a primeira</button>
+              </div>
+            </div>
+            <div className="hero-mascote pontilhado">
+              <div className="balao">
+                <small>DICA DO PETERE</small>
+                <p>{DICAS[dica % DICAS.length]}</p>
+                <button className="btn-claro" onClick={() => setDica(dica + 1)}>Outra dica</button>
+              </div>
+              <Petere tamanho={240} humor={["normal", "feliz", "pensando"][dica % 3]} />
+            </div>
+          </section>
+
+          <section className="bento">
+            <button className="bento-card" onClick={() => setTela("lista")}>
+              <span className="num">01</span>
+              <strong>Organize</strong>
+              <span>Todas as vagas num lugar só: empresa, etapa e há quantos dias você aplicou.</span>
+              <b>{total} candidaturas →</b>
+            </button>
+            <button className="bento-card escuro" onClick={() => { setFiltro("No vácuo"); setTela("lista"); }}>
+              <span className="num">02</span>
+              <strong>Saia do vácuo</strong>
+              <span>O Petere avisa quando uma empresa passa de 15 dias sem responder.</span>
+              <b>{vacuo} no vácuo agora →</b>
+            </button>
+            <div className="bento-card broto">
+              <span className="num">03</span>
+              <strong>Prepare com IA</strong>
+              <span>Cole a vaga e o texto da empresa. O Petere monta perguntas e o que destacar.</span>
+              <b>Em breve</b>
+            </div>
+          </section>
+        </main>
+      )}
+
+      {/* ---------- Tela: Lista ---------- */}
+      {tela === "lista" && (
+        <main className="entrar">
+          <div className="topo">
+            <h1>Suas candidaturas</h1>
+            <button className="btn-broto" onClick={() => setTela("nova")}>+ Nova candidatura</button>
+          </div>
+
+          <div className="painel-petere">
+            <Petere tamanho={84} humor={vacuo > 0 ? "preocupado" : "feliz"} />
+            <div className="painel-texto">
+              <strong>
+                {vacuo > 0
+                  ? `${vacuo} ${vacuo === 1 ? "empresa te deixou" : "empresas te deixaram"} no vácuo`
+                  : "Tudo em dia por aqui!"}
+              </strong>
+              <span>
+                {vacuo > 0
+                  ? "Bora mandar um follow-up? Clique no status para atualizar."
+                  : "Nenhuma candidatura parada há mais de 15 dias."}
+              </span>
+            </div>
+            <div className="numeros">
+              <div><small>Total</small><b>{total}</b></div>
+              <div><small>Em processo</small><b>{emProcesso}</b></div>
+              <div className="barro"><small>No vácuo</small><b>{vacuo}</b></div>
+              <div className="musgo"><small>Aprovadas</small><b>{aprovadas}</b></div>
+            </div>
+          </div>
+
+          <div className="ferramentas">
+            <div className="filtros" role="group" aria-label="Filtrar por status">
+              {FILTROS.map((f) => (
+                <button key={f} className={filtro === f ? "chip ativo" : "chip"} onClick={() => setFiltro(f)}>
+                  {f}
+                </button>
+              ))}
+            </div>
+            <input
+              className="busca"
+              type="search"
+              placeholder="Buscar empresa ou vaga"
+              aria-label="Buscar empresa ou vaga"
+              value={busca}
+              onChange={(e) => setBusca(e.target.value)}
+            />
+          </div>
+
+          {carregando && <p>Carregando…</p>}
+
+          {!carregando && visiveis.length === 0 && (
+            <div className="vazio">
+              <Petere tamanho={110} humor="pensando" />
+              <strong>Nada por aqui</strong>
+              <span>Nenhuma candidatura com esse filtro. Que tal adicionar uma nova?</span>
+            </div>
+          )}
+
+          <div className="grade">
+            {visiveis.map((c) => (
+              <Cartao key={c.id} c={c} onStatus={() => trocarStatus(c)} onApagar={() => apagar(c)} />
+            ))}
+          </div>
+        </main>
+      )}
+
+      {/* ---------- Tela: Nova ---------- */}
+      {tela === "nova" && <NovaCandidatura onSalvar={salvar} onCancelar={() => setTela("lista")} />}
+
+      {/* ---------- Aviso flutuante ---------- */}
+      {aviso && (
+        <div className="aviso" role="status">
+          <Petere tamanho={40} humor="uau" cor="#3B6B3F" />
+          {aviso}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ---------- Cartão de uma candidatura ----------
+function Cartao({ c, onStatus, onApagar }) {
+  return (
+    <article className="cartao">
+      <div className="cartao-topo">
+        <div className="avatar">{c.empresa.charAt(0).toUpperCase()}</div>
+        <div>
+          <strong>{c.empresa}</strong>
+          <span>{c.vaga}</span>
+        </div>
+      </div>
+      <div className="cartao-meta">
+        <span>{textoDias(c.data_candidatura)}</span>
+        {noVacuo(c) && <span className="tag-vacuo">no vácuo</span>}
+      </div>
+      <button className={classeStatus(c.status)} onClick={onStatus} title="Clique para mudar o status">
+        ● {c.status}
+      </button>
+      <BotaoSegurar onConfirmar={onApagar} nome={c.empresa} />
+    </article>
+  );
+}
+
+// ---------- Botão "segure para apagar" ----------
+function BotaoSegurar({ onConfirmar, nome }) {
+  const [progresso, setProgresso] = useState(0);
+  const timer = useRef(null);
+  const valor = useRef(0);
+
+  function comecar() {
+    clearInterval(timer.current);
+    valor.current = 0;
+    timer.current = setInterval(() => {
+      valor.current += 7;
+      if (valor.current >= 100) {
+        clearInterval(timer.current);
+        setProgresso(0);
+        onConfirmar();
+      } else {
+        setProgresso(valor.current);
+      }
+    }, 60);
+  }
+
+  function parar() {
+    clearInterval(timer.current);
+    setProgresso(0);
+  }
+
+  useEffect(() => () => clearInterval(timer.current), []);
+
+  return (
+    <button
+      className="segurar"
+      aria-label={`Segure para apagar ${nome}`}
+      onPointerDown={comecar}
+      onPointerUp={parar}
+      onPointerLeave={parar}
+      onKeyDown={(e) => (e.key === " " || e.key === "Enter") && !e.repeat && comecar()}
+      onKeyUp={parar}
+    >
+      <span className="segurar-barra" style={{ width: `${progresso}%` }} />
+      <span className="segurar-texto">{progresso > 0 ? "Segurando…" : "Segure para apagar"}</span>
+    </button>
+  );
+}
+
+// ---------- Formulário de nova candidatura ----------
+const FORM_VAZIO = { empresa: "", vaga: "", link: "", status: "Inscrito", descricao_vaga: "", sobre_empresa: "" };
+
+function NovaCandidatura({ onSalvar, onCancelar }) {
+  const [form, setForm] = useState(FORM_VAZIO);
+  const [erros, setErros] = useState({});
+
+  function mudar(campo) {
+    return (e) => {
+      setForm({ ...form, [campo]: e.target.value });
+      setErros({ ...erros, [campo]: "" });
+    };
+  }
+
+  async function enviar(e) {
+    e.preventDefault();
+
+    // Validação rápida na tela (a API valida de novo com o Pydantic)
+    const novos = {};
+    if (!form.empresa.trim()) novos.empresa = "Campo obrigatório";
+    if (!form.vaga.trim()) novos.vaga = "Campo obrigatório";
+    if (Object.keys(novos).length > 0) {
+      setErros(novos);
+      return;
+    }
+
+    const dados = {
+      ...form,
+      link: form.link || null,
+      descricao_vaga: form.descricao_vaga || null,
+      sobre_empresa: form.sobre_empresa || null,
+    };
+
+    try {
+      await onSalvar(dados);
+    } catch (erro) {
+      if (erro.status === 422) {
+        // A API recusou algum campo: mostramos onde
+        const doServidor = {};
+        erro.dados.detail.forEach((d) => {
+          doServidor[d.loc[d.loc.length - 1]] = "Valor inválido";
+        });
+        setErros(doServidor);
+      } else {
+        setErros({ geral: "Não consegui salvar. A API está rodando?" });
+      }
+    }
+  }
+
+  const temErro = Object.values(erros).some(Boolean);
+
+  return (
+    <main className="entrar form-layout">
+      <form className="form" onSubmit={enviar} noValidate>
+        <h1>Nova candidatura</h1>
+        {temErro && (
+          <div className="alerta" role="alert">
+            {erros.geral || "Faltou preencher ou corrigir os campos marcados."}
+          </div>
+        )}
+
+        <div className="campos">
+          <label>
+            Empresa *
+            <input className={erros.empresa ? "invalido" : ""} value={form.empresa} onChange={mudar("empresa")} placeholder="Ex.: Porto Digital Labs" />
+            <small className="erro">{erros.empresa}</small>
+          </label>
+          <label>
+            Vaga *
+            <input className={erros.vaga ? "invalido" : ""} value={form.vaga} onChange={mudar("vaga")} placeholder="Ex.: Estágio em Desenvolvimento" />
+            <small className="erro">{erros.vaga}</small>
+          </label>
+          <label>
+            Link da vaga
+            <input type="url" value={form.link} onChange={mudar("link")} placeholder="https://" />
+          </label>
+          <label>
+            Status
+            <select value={form.status} onChange={mudar("status")}>
+              {STATUS.map((s) => <option key={s}>{s}</option>)}
+            </select>
+          </label>
+        </div>
+
+        <label>
+          Descrição da vaga
+          <small>Cole o texto do anúncio. O Petere usa isso na preparação.</small>
+          <textarea rows={3} value={form.descricao_vaga} onChange={mudar("descricao_vaga")} />
+        </label>
+        <label>
+          Sobre a empresa
+          <small>Cole o “Sobre nós” ou a página de carreiras.</small>
+          <textarea rows={3} value={form.sobre_empresa} onChange={mudar("sobre_empresa")} />
+        </label>
+
+        <div className="linha fim">
+          <button type="button" className="btn-borda" onClick={onCancelar}>Cancelar</button>
+          <button type="submit" className="btn-escuro">Salvar candidatura</button>
+        </div>
+      </form>
+
+      <aside className="form-lado pontilhado">
+        <div className="balao">
+          <p>
+            {temErro
+              ? "Opa, faltou o nome da empresa ou da vaga. Sem isso eu não consigo guardar!"
+              : "Quanto mais texto você colar sobre a vaga e a empresa, melhor fica a sua preparação."}
+          </p>
+        </div>
+        <Petere tamanho={190} humor={temErro ? "preocupado" : form.empresa ? "feliz" : "normal"} />
+      </aside>
+    </main>
+  );
+}
