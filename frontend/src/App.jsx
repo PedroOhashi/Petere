@@ -25,7 +25,10 @@ function diasDesde(data) {
 }
 
 function noVacuo(c) {
-  return (c.status === "Inscrito" || c.status === "Sem resposta") && diasDesde(c.data_candidatura) > 15;
+  // Você mesmo marcou que a empresa não respondeu
+  if (c.status === "Sem resposta") return true;
+  // Ou o Petere percebeu: inscrito há mais de 15 dias sem novidade
+  return c.status === "Inscrito" && diasDesde(c.data_candidatura) > 15;
 }
 
 function textoDias(data) {
