@@ -1,0 +1,14 @@
+# Python
+.venv/
+__pycache__/
+*.db
+
+# Node / React
+node_modules/
+dist/
+
+# Segredos (chave da IA!)
+.env
+
+# Mac
+.DS_Store
