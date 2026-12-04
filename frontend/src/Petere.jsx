@@ -1,5 +1,4 @@
-export default function Petere({ humor = "normal", tamanho = 120, cor = "#1F3D24" }) {
-  const pensando = humor === "pensando";
+export default function Petere({ humor = "normal", tamanho = 120, cor = "#1F3D24", musgo = "#A6E37F" }) {  const pensando = humor === "pensando";
   const pupilaY = pensando ? 51 : 56;
 
   return (
@@ -35,7 +34,7 @@ export default function Petere({ humor = "normal", tamanho = 120, cor = "#1F3D24
         <rect x="92" y="50" width="13" height="24" rx="6" fill={cor} />
         <rect x="29" y="15" width="46" height="26" rx="8" fill={cor} transform="rotate(-4 52 28)" />
         <rect x="66" y="22" width="24" height="20" rx="6" fill={cor} transform="rotate(6 78 32)" />
-        <path d="M33 16 C36 7 46 6 50 12 C54 6 62 8 62 15 Z" fill="#A6E37F" />
+        <path d="M33 16 C36 7 46 6 50 12 C54 6 62 8 62 15 Z" fill={musgo} />
         <g fill="#3C6B45">
           <circle cx="31" cy="72" r="2.2" />
           <circle cx="86" cy="40" r="1.8" />

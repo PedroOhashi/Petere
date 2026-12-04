@@ -6,6 +6,10 @@ import models
 import schemas
 from database import Base, engine, get_db
 
+import json
+
+from ia import ErroIA, gerar_preparacao
+
 # Cria as tabelas no banco (se ainda não existirem)
 Base.metadata.create_all(bind=engine)
 
@@ -140,3 +144,63 @@ def apagar_etapa(etapa_id: int, db: Session = Depends(get_db)):
     etapa = buscar_etapa_ou_404(db, etapa_id)
     db.delete(etapa)
     db.commit()
+
+
+# ---------------- PREPARAÇÃO COM IA ----------------
+
+def preparacao_para_resposta(p: models.Preparacao) -> schemas.PreparacaoResposta:
+    return schemas.PreparacaoResposta(
+        id=p.id,
+        candidatura_id=p.candidatura_id,
+        criado_em=p.criado_em,
+        **json.loads(p.conteudo),
+    )
+
+
+# GERAR uma preparação nova
+@app.post(
+    "/candidaturas/{candidatura_id}/preparacao",
+    response_model=schemas.PreparacaoResposta,
+    status_code=status.HTTP_201_CREATED,
+)
+def gerar_preparacao_rota(candidatura_id: int, db: Session = Depends(get_db)):
+    candidatura = buscar_ou_404(db, candidatura_id)
+
+    # Sem texto nenhum, a IA não tem o que analisar
+    if not (candidatura.descricao_vaga or candidatura.sobre_empresa):
+        raise HTTPException(
+            status_code=422,
+            detail="Cole a descrição da vaga ou o texto sobre a empresa antes de preparar.",
+        )
+
+    try:
+        conteudo = gerar_preparacao(candidatura)
+    except ErroIA as erro:
+        raise HTTPException(status_code=502, detail=str(erro))
+
+    preparacao = models.Preparacao(
+        candidatura_id=candidatura.id,
+        conteudo=json.dumps(conteudo, ensure_ascii=False),
+    )
+    db.add(preparacao)
+    db.commit()
+    db.refresh(preparacao)
+    return preparacao_para_resposta(preparacao)
+
+
+# VER a última preparação gerada
+@app.get(
+    "/candidaturas/{candidatura_id}/preparacao",
+    response_model=schemas.PreparacaoResposta,
+)
+def ver_preparacao(candidatura_id: int, db: Session = Depends(get_db)):
+    buscar_ou_404(db, candidatura_id)
+    preparacao = (
+        db.query(models.Preparacao)
+        .filter(models.Preparacao.candidatura_id == candidatura_id)
+        .order_by(models.Preparacao.id.desc())
+        .first()
+    )
+    if preparacao is None:
+        raise HTTPException(status_code=404, detail="Nenhuma preparação gerada ainda")
+    return preparacao_para_resposta(preparacao)

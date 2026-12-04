@@ -1,5 +1,5 @@
-from datetime import date
 from typing import Literal, Optional
+from datetime import date, datetime
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -61,3 +61,12 @@ class EtapaResposta(EtapaCriar):
     candidatura_id: int
 
     model_config = ConfigDict(from_attributes=True)
+
+class PreparacaoResposta(BaseModel):
+    id: int
+    candidatura_id: int
+    criado_em: datetime
+    resumo_empresa: str
+    o_que_a_vaga_pede: list[str]
+    perguntas_provaveis: list[str]
+    o_que_destacar: list[str]

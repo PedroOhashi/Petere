@@ -272,7 +272,7 @@ function abrir(c) {
       {/* ---------- Aviso flutuante ---------- */}
       {aviso && (
         <div className="aviso" role="status">
-          <Petere tamanho={40} humor="uau" cor="#3B6B3F" />
+          <Petere tamanho={40} humor="uau" cor="#3B6B3F" musgo="#3B6B3F" />
           {aviso}
         </div>
       )}
@@ -600,7 +600,7 @@ function Detalhe({ c, onVoltar, onMudarStatus, onAviso }) {
             Preparar com o Petere (em breve)
           </button>
           <div className="lado-mascote">
-            <Petere tamanho={150} humor={humor} cor="#3B6B3F" />
+            <Petere tamanho={150} humor={humor} cor="#3B6B3F" musgo="#3B6B3F" />
           </div>
         </aside>
       </div>

@@ -1,4 +1,6 @@
 from datetime import date
+from datetime import datetime
+from sqlalchemy import Column, Date, DateTime, ForeignKey, Integer, String, Text
 
 from sqlalchemy import Column, Date, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import relationship
@@ -28,6 +30,8 @@ class Candidatura(Base):
         order_by="Etapa.id",
     )
 
+    preparacoes = relationship("Preparacao", cascade="all, delete-orphan")
+
 
 class Etapa(Base):
     __tablename__ = "etapas"
@@ -39,3 +43,11 @@ class Etapa(Base):
     resultado = Column(String(20), nullable=False, default="Agendada")
 
     candidatura = relationship("Candidatura", back_populates="etapas")
+
+class Preparacao(Base):
+    __tablename__ = "preparacoes"
+
+    id = Column(Integer, primary_key=True, index=True)
+    candidatura_id = Column(Integer, ForeignKey("candidaturas.id"), nullable=False)  # ← chave estrangeira
+    conteudo = Column(Text, nullable=False)  # o guia gerado pela IA, guardado como JSON
+    criado_em = Column(DateTime, nullable=False, default=datetime.now)
