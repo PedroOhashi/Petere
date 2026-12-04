@@ -1,6 +1,7 @@
 from datetime import date
 
-from sqlalchemy import Column, Date, Integer, String, Text
+from sqlalchemy import Column, Date, ForeignKey, Integer, String, Text
+from sqlalchemy.orm import relationship
 
 from database import Base
 
@@ -17,3 +18,24 @@ class Candidatura(Base):
     descricao_vaga = Column(Text, nullable=True)
     sobre_empresa = Column(Text, nullable=True)
     observacoes = Column(Text, nullable=True)
+
+    # Uma candidatura tem várias etapas.
+    # cascade: se apagar a candidatura, as etapas dela são apagadas junto.
+    etapas = relationship(
+        "Etapa",
+        back_populates="candidatura",
+        cascade="all, delete-orphan",
+        order_by="Etapa.id",
+    )
+
+
+class Etapa(Base):
+    __tablename__ = "etapas"
+
+    id = Column(Integer, primary_key=True, index=True)
+    candidatura_id = Column(Integer, ForeignKey("candidaturas.id"), nullable=False)  # ← chave estrangeira
+    nome = Column(String(100), nullable=False)
+    data = Column(Date, nullable=True)
+    resultado = Column(String(20), nullable=False, default="Agendada")
+
+    candidatura = relationship("Candidatura", back_populates="etapas")

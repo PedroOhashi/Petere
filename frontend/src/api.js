@@ -29,3 +29,15 @@ export const editarCandidatura = (id, dados) =>
 
 export const apagarCandidatura = (id) =>
   pedir(`/candidaturas/${id}`, { method: "DELETE" });
+
+export const listarEtapas = (candidaturaId) =>
+  pedir(`/candidaturas/${candidaturaId}/etapas`);
+
+export const criarEtapa = (candidaturaId, dados) =>
+  pedir(`/candidaturas/${candidaturaId}/etapas`, { method: "POST", body: JSON.stringify(dados) });
+
+export const editarEtapa = (etapaId, dados) =>
+  pedir(`/etapas/${etapaId}`, { method: "PATCH", body: JSON.stringify(dados) });
+
+export const apagarEtapa = (etapaId) =>
+  pedir(`/etapas/${etapaId}`, { method: "DELETE" });

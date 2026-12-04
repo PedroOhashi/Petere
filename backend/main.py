@@ -57,6 +57,10 @@ def buscar_candidatura(candidatura_id: int, db: Session = Depends(get_db)):
 )
 def criar_candidatura(dados: schemas.CandidaturaCriar, db: Session = Depends(get_db)):
     candidatura = models.Candidatura(**dados.model_dump())
+    # Toda candidatura começa com a etapa de inscrição concluída
+    candidatura.etapas.append(
+        models.Etapa(nome="Inscrição", data=candidatura.data_candidatura, resultado="Concluída")
+    )
     db.add(candidatura)
     db.commit()
     db.refresh(candidatura)
@@ -83,4 +87,56 @@ def editar_candidatura(
 def apagar_candidatura(candidatura_id: int, db: Session = Depends(get_db)):
     candidatura = buscar_ou_404(db, candidatura_id)
     db.delete(candidatura)
+    db.commit()
+
+# ---------------- ETAPAS (ligadas a uma candidatura) ----------------
+
+def buscar_etapa_ou_404(db: Session, etapa_id: int) -> models.Etapa:
+    etapa = db.get(models.Etapa, etapa_id)
+    if etapa is None:
+        raise HTTPException(status_code=404, detail="Etapa não encontrada")
+    return etapa
+
+
+# LISTAR as etapas de uma candidatura
+@app.get(
+    "/candidaturas/{candidatura_id}/etapas",
+    response_model=list[schemas.EtapaResposta],
+)
+def listar_etapas(candidatura_id: int, db: Session = Depends(get_db)):
+    candidatura = buscar_ou_404(db, candidatura_id)  # 404 se a candidatura não existe
+    return candidatura.etapas
+
+
+# CRIAR uma etapa dentro de uma candidatura
+@app.post(
+    "/candidaturas/{candidatura_id}/etapas",
+    response_model=schemas.EtapaResposta,
+    status_code=status.HTTP_201_CREATED,
+)
+def criar_etapa(candidatura_id: int, dados: schemas.EtapaCriar, db: Session = Depends(get_db)):
+    buscar_ou_404(db, candidatura_id)
+    etapa = models.Etapa(candidatura_id=candidatura_id, **dados.model_dump())
+    db.add(etapa)
+    db.commit()
+    db.refresh(etapa)
+    return etapa
+
+
+# EDITAR uma etapa
+@app.patch("/etapas/{etapa_id}", response_model=schemas.EtapaResposta)
+def editar_etapa(etapa_id: int, alteracoes: schemas.EtapaAtualizar, db: Session = Depends(get_db)):
+    etapa = buscar_etapa_ou_404(db, etapa_id)
+    for campo, valor in alteracoes.model_dump(exclude_unset=True, exclude_none=True).items():
+        setattr(etapa, campo, valor)
+    db.commit()
+    db.refresh(etapa)
+    return etapa
+
+
+# APAGAR uma etapa
+@app.delete("/etapas/{etapa_id}", status_code=status.HTTP_204_NO_CONTENT)
+def apagar_etapa(etapa_id: int, db: Session = Depends(get_db)):
+    etapa = buscar_etapa_ou_404(db, etapa_id)
+    db.delete(etapa)
     db.commit()

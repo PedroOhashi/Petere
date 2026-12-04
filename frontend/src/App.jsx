@@ -2,9 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import Petere from "./Petere";
 import {
   apagarCandidatura,
+  apagarEtapa,
   criarCandidatura,
+  criarEtapa,
   editarCandidatura,
+  editarEtapa,
   listarCandidaturas,
+  listarEtapas,
 } from "./api";
 
 const STATUS = ["Inscrito", "Em processo", "Aprovado", "Reprovado", "Sem resposta"];
@@ -57,6 +61,7 @@ export default function App() {
   const [busca, setBusca] = useState("");
   const [aviso, setAviso] = useState("");
   const [dica, setDica] = useState(0);
+  const [selecionadaId, setSelecionadaId] = useState(null);
 
   useEffect(() => {
     listarCandidaturas()
@@ -78,16 +83,25 @@ export default function App() {
     mostrarAviso("Candidatura salva!");
   }
 
-  async function trocarStatus(c) {
-    const proximo = STATUS[(STATUS.indexOf(c.status) + 1) % STATUS.length];
-    try {
-      const atualizada = await editarCandidatura(c.id, { status: proximo }); // PATCH
-      setCandidaturas((lista) => lista.map((x) => (x.id === c.id ? atualizada : x)));
-      if (proximo === "Aprovado") mostrarAviso("Aprovado! O Petere tá orgulhoso.");
-    } catch {
-      mostrarAviso("Não consegui mudar o status.");
-    }
+  async function mudarStatus(c, novoStatus) {
+  try {
+    const atualizada = await editarCandidatura(c.id, { status: novoStatus }); // PATCH
+    setCandidaturas((lista) => lista.map((x) => (x.id === c.id ? atualizada : x)));
+    if (novoStatus === "Aprovado") mostrarAviso("Aprovado! O Petere tá orgulhoso.");
+  } catch {
+    mostrarAviso("Não consegui mudar o status.");
   }
+}
+
+function trocarStatus(c) {
+  const proximo = STATUS[(STATUS.indexOf(c.status) + 1) % STATUS.length];
+  mudarStatus(c, proximo);
+}
+
+function abrir(c) {
+  setSelecionadaId(c.id);
+  setTela("detalhe");
+}
 
   async function apagar(c) {
     try {
@@ -103,6 +117,7 @@ export default function App() {
   const vacuo = candidaturas.filter(noVacuo).length;
   const emProcesso = candidaturas.filter((c) => c.status === "Em processo").length;
   const aprovadas = candidaturas.filter((c) => c.status === "Aprovado").length;
+  const selecionada = candidaturas.find((c) => c.id === selecionadaId);
 
   const termo = busca.trim().toLowerCase();
   const visiveis = candidaturas
@@ -237,12 +252,20 @@ export default function App() {
 
           <div className="grade">
             {visiveis.map((c) => (
-              <Cartao key={c.id} c={c} onStatus={() => trocarStatus(c)} onApagar={() => apagar(c)} />
+              <Cartao key={c.id} c={c} onStatus={() => trocarStatus(c)} onApagar={() => apagar(c)} onAbrir={() => abrir(c)} />
             ))}
           </div>
         </main>
       )}
-
+      {/* ---------- Tela: Detalhe ---------- */}
+      {tela === "detalhe" && selecionada && (
+        <Detalhe
+          c={selecionada}
+          onVoltar={() => setTela("lista")}
+          onMudarStatus={(novo) => mudarStatus(selecionada, novo)}
+          onAviso={mostrarAviso}
+        />
+      )}
       {/* ---------- Tela: Nova ---------- */}
       {tela === "nova" && <NovaCandidatura onSalvar={salvar} onCancelar={() => setTela("lista")} />}
 
@@ -258,7 +281,7 @@ export default function App() {
 }
 
 // ---------- Cartão de uma candidatura ----------
-function Cartao({ c, onStatus, onApagar }) {
+function Cartao({ c, onStatus, onApagar, onAbrir }) {
   return (
     <article className="cartao">
       <div className="cartao-topo">
@@ -275,7 +298,10 @@ function Cartao({ c, onStatus, onApagar }) {
       <button className={classeStatus(c.status)} onClick={onStatus} title="Clique para mudar o status">
         ● {c.status}
       </button>
-      <BotaoSegurar onConfirmar={onApagar} nome={c.empresa} />
+      <div className="cartao-acoes">
+        <button className="btn-abrir" onClick={onAbrir}>Abrir processo</button>
+        <BotaoSegurar onConfirmar={onApagar} nome={c.empresa} />
+      </div>
     </article>
   );
 }
@@ -435,6 +461,149 @@ function NovaCandidatura({ onSalvar, onCancelar }) {
         </div>
         <Petere tamanho={190} humor={temErro ? "preocupado" : form.empresa ? "feliz" : "normal"} />
       </aside>
+    </main>
+  );
+}
+
+// ---------- Tela de detalhe: linha do processo ----------
+const RESULTADOS = ["Agendada", "Concluída", "Aprovado", "Reprovado"];
+const CLASSE_RESULTADO = {
+  Agendada: "agendada",
+  Concluída: "concluida",
+  Aprovado: "aprovado",
+  Reprovado: "reprovado",
+};
+
+function formatarData(data) {
+  if (!data) return "sem data";
+  const [ano, mes, dia] = data.split("-");
+  return `${dia}/${mes}/${ano}`;
+}
+
+function Detalhe({ c, onVoltar, onMudarStatus, onAviso }) {
+  const [etapas, setEtapas] = useState([]);
+  const [nome, setNome] = useState("");
+  const [data, setData] = useState("");
+  const [erro, setErro] = useState("");
+
+  // Busca as etapas desta candidatura quando a tela abre
+  useEffect(() => {
+    listarEtapas(c.id)
+      .then(setEtapas)
+      .catch(() => onAviso("Não consegui carregar as etapas."));
+  }, [c.id]);
+
+  async function adicionar(e) {
+    e.preventDefault();
+    if (!nome.trim()) {
+      setErro("Dê um nome para a etapa");
+      return;
+    }
+    try {
+      const nova = await criarEtapa(c.id, { nome: nome.trim(), data: data || null }); // POST → 201
+      setEtapas([...etapas, nova]);
+      setNome("");
+      setData("");
+      setErro("");
+    } catch {
+      setErro("Não consegui salvar a etapa.");
+    }
+  }
+
+  async function trocarResultado(etapa) {
+    const proximo = RESULTADOS[(RESULTADOS.indexOf(etapa.resultado) + 1) % RESULTADOS.length];
+    try {
+      const atualizada = await editarEtapa(etapa.id, { resultado: proximo }); // PATCH
+      setEtapas(etapas.map((x) => (x.id === etapa.id ? atualizada : x)));
+    } catch {
+      onAviso("Não consegui atualizar a etapa.");
+    }
+  }
+
+  async function remover(etapa) {
+    try {
+      await apagarEtapa(etapa.id); // DELETE → 204
+      setEtapas(etapas.filter((x) => x.id !== etapa.id));
+    } catch {
+      onAviso("Não consegui remover a etapa.");
+    }
+  }
+
+  const proxima = etapas.find((e) => e.resultado === "Agendada");
+  const humor = c.status === "Aprovado" ? "uau" : c.status === "Reprovado" ? "preocupado" : "feliz";
+
+  return (
+    <main className="entrar">
+      <button className="voltar" onClick={onVoltar}>← Suas candidaturas</button>
+
+      <div className="detalhe">
+        <section className="detalhe-principal">
+          <div className="detalhe-topo">
+            <div className="cartao-topo">
+              <div className="avatar avatar-grande">{c.empresa.charAt(0).toUpperCase()}</div>
+              <div>
+                <h1>{c.empresa}</h1>
+                <span>{c.vaga} · {textoDias(c.data_candidatura)}</span>
+              </div>
+            </div>
+            <label className="campo-status">
+              Status
+              <select value={c.status} onChange={(e) => onMudarStatus(e.target.value)}>
+                {STATUS.map((s) => <option key={s}>{s}</option>)}
+              </select>
+            </label>
+          </div>
+
+          <h2 className="subtitulo">Linha do processo</h2>
+          {etapas.length === 0 && <p className="suave">Nenhuma etapa ainda. Adicione a primeira abaixo.</p>}
+
+          <ol className="linha-tempo">
+            {etapas.map((etapa) => (
+              <li key={etapa.id}>
+                <span className={etapa.resultado === "Agendada" ? "ponto pendente" : "ponto"} />
+                <div className="etapa-info">
+                  <strong>{etapa.nome}</strong>
+                  <span>{formatarData(etapa.data)}</span>
+                </div>
+                <button
+                  className={"resultado resultado-" + CLASSE_RESULTADO[etapa.resultado]}
+                  onClick={() => trocarResultado(etapa)}
+                  title="Clique para mudar o resultado"
+                >
+                  {etapa.resultado}
+                </button>
+                <button className="remover" aria-label={`Remover etapa ${etapa.nome}`} onClick={() => remover(etapa)}>
+                  ×
+                </button>
+              </li>
+            ))}
+          </ol>
+
+          <form className="form-etapa" onSubmit={adicionar} noValidate>
+            <input
+              aria-label="Nome da nova etapa"
+              placeholder="Nova etapa, ex.: Entrevista técnica"
+              value={nome}
+              onChange={(e) => { setNome(e.target.value); setErro(""); }}
+            />
+            <input aria-label="Data da etapa" type="date" value={data} onChange={(e) => setData(e.target.value)} />
+            <button type="submit" className="btn-escuro">Adicionar etapa</button>
+          </form>
+          {erro && <small className="erro-etapa">{erro}</small>}
+        </section>
+
+        <aside className="lado-escuro">
+          <small>PRÓXIMA ETAPA</small>
+          <strong>{proxima ? `${proxima.nome} · ${formatarData(proxima.data)}` : "Nenhuma etapa agendada"}</strong>
+          <p>O Petere vai ler a vaga e o texto da {c.empresa} e montar um guia de entrevista só seu.</p>
+          <button className="btn-broto" disabled title="Chega na próxima etapa">
+            Preparar com o Petere (em breve)
+          </button>
+          <div className="lado-mascote">
+            <Petere tamanho={150} humor={humor} cor="#3B6B3F" />
+          </div>
+        </aside>
+      </div>
     </main>
   );
 }

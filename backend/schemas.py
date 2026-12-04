@@ -40,3 +40,24 @@ class CandidaturaResposta(CandidaturaBase):
     id: int
 
     model_config = ConfigDict(from_attributes=True)
+
+ResultadoEtapa = Literal["Agendada", "Concluída", "Aprovado", "Reprovado"]
+
+
+class EtapaCriar(BaseModel):
+    nome: str = Field(min_length=1, max_length=100, examples=["Entrevista técnica"])
+    data: Optional[date] = None
+    resultado: ResultadoEtapa = "Agendada"
+
+
+class EtapaAtualizar(BaseModel):
+    nome: Optional[str] = Field(default=None, min_length=1, max_length=100)
+    data: Optional[date] = None
+    resultado: Optional[ResultadoEtapa] = None
+
+
+class EtapaResposta(EtapaCriar):
+    id: int
+    candidatura_id: int
+
+    model_config = ConfigDict(from_attributes=True)
