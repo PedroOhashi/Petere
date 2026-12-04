@@ -7,8 +7,10 @@ import {
   criarEtapa,
   editarCandidatura,
   editarEtapa,
+  gerarPreparacao,
   listarCandidaturas,
   listarEtapas,
+  verPreparacao,
 } from "./api";
 
 const STATUS = ["Inscrito", "Em processo", "Aprovado", "Reprovado", "Sem resposta"];
@@ -103,6 +105,12 @@ function abrir(c) {
   setTela("detalhe");
 }
 
+async function atualizarCandidatura(c, dados) {
+  const atualizada = await editarCandidatura(c.id, dados); // PATCH
+  setCandidaturas((lista) => lista.map((x) => (x.id === c.id ? atualizada : x)));
+  return atualizada;
+}
+
   async function apagar(c) {
     try {
       await apagarCandidatura(c.id); // DELETE → 204
@@ -186,7 +194,7 @@ function abrir(c) {
               <span className="num">03</span>
               <strong>Prepare com IA</strong>
               <span>Cole a vaga e o texto da empresa. O Petere monta perguntas e o que destacar.</span>
-              <b>Em breve</b>
+              <b>Abra uma candidatura e clique em “Preparar” →</b>
             </div>
           </section>
         </main>
@@ -263,8 +271,14 @@ function abrir(c) {
           c={selecionada}
           onVoltar={() => setTela("lista")}
           onMudarStatus={(novo) => mudarStatus(selecionada, novo)}
+          onSalvarTextos={(dados) => atualizarCandidatura(selecionada, dados)}
+          onPreparar={() => setTela("prep")}
           onAviso={mostrarAviso}
         />
+      )}
+      {/* ---------- Tela: Preparação com IA ---------- */}
+      {tela === "prep" && selecionada && (
+        <Preparacao c={selecionada} onVoltar={() => setTela("detalhe")} />
       )}
       {/* ---------- Tela: Nova ---------- */}
       {tela === "nova" && <NovaCandidatura onSalvar={salvar} onCancelar={() => setTela("lista")} />}
@@ -480,11 +494,14 @@ function formatarData(data) {
   return `${dia}/${mes}/${ano}`;
 }
 
-function Detalhe({ c, onVoltar, onMudarStatus, onAviso }) {
+function Detalhe({ c, onVoltar, onMudarStatus, onSalvarTextos, onPreparar, onAviso }) {
   const [etapas, setEtapas] = useState([]);
   const [nome, setNome] = useState("");
   const [data, setData] = useState("");
   const [erro, setErro] = useState("");
+  const [descricao, setDescricao] = useState(c.descricao_vaga || "");
+  const [sobre, setSobre] = useState(c.sobre_empresa || "");
+  const [salvando, setSalvando] = useState(false);
 
   // Busca as etapas desta candidatura quando a tela abre
   useEffect(() => {
@@ -528,6 +545,20 @@ function Detalhe({ c, onVoltar, onMudarStatus, onAviso }) {
       onAviso("Não consegui remover a etapa.");
     }
   }
+
+  async function salvarTextos() {
+    setSalvando(true);
+    try {
+      await onSalvarTextos({ descricao_vaga: descricao, sobre_empresa: sobre });
+      onAviso("Textos salvos!");
+    } catch {
+      onAviso("Não consegui salvar os textos.");
+    } finally {
+      setSalvando(false);
+    }
+  }
+
+  const temTexto = Boolean(c.descricao_vaga || c.sobre_empresa); // textos já salvos no banco
 
   const proxima = etapas.find((e) => e.resultado === "Agendada");
   const humor = c.status === "Aprovado" ? "uau" : c.status === "Reprovado" ? "preocupado" : "feliz";
@@ -590,20 +621,161 @@ function Detalhe({ c, onVoltar, onMudarStatus, onAviso }) {
             <button type="submit" className="btn-escuro">Adicionar etapa</button>
           </form>
           {erro && <small className="erro-etapa">{erro}</small>}
+
+          <h2 className="subtitulo">Textos para o Petere</h2>
+          <p className="suave">A IA analisa só o que você colar aqui. Quanto mais completo, melhor o guia.</p>
+          <label className="campo-texto">
+            Descrição da vaga
+            <textarea rows={4} value={descricao} onChange={(e) => setDescricao(e.target.value)} placeholder="Cole o texto do anúncio da vaga" />
+          </label>
+          <label className="campo-texto">
+            Sobre a empresa
+            <textarea rows={4} value={sobre} onChange={(e) => setSobre(e.target.value)} placeholder="Cole o “Sobre nós” ou a página de carreiras" />
+          </label>
+          <button className="btn-escuro alinhar-fim" onClick={salvarTextos} disabled={salvando}>
+            {salvando ? "Salvando…" : "Salvar textos"}
+          </button>
+
         </section>
 
         <aside className="lado-escuro">
           <small>PRÓXIMA ETAPA</small>
           <strong>{proxima ? `${proxima.nome} · ${formatarData(proxima.data)}` : "Nenhuma etapa agendada"}</strong>
           <p>O Petere vai ler a vaga e o texto da {c.empresa} e montar um guia de entrevista só seu.</p>
-          <button className="btn-broto" disabled title="Chega na próxima etapa">
-            Preparar com o Petere (em breve)
+          <button
+            className="btn-broto"
+            onClick={onPreparar}
+            disabled={!temTexto}
+            title={temTexto ? "Gerar guia de entrevista" : "Salve os textos da vaga primeiro"}
+          >
+            Preparar com o Petere
           </button>
+          {!temTexto && <small className="dica-lado">Cole e salve os textos da vaga ao lado para liberar.</small>}
+
           <div className="lado-mascote">
             <Petere tamanho={150} humor={humor} cor="#3B6B3F" musgo="#3B6B3F" />
           </div>
         </aside>
       </div>
+    </main>
+  );
+}
+
+// ---------- Tela de preparação com IA ----------
+const PASSOS_IA = ["Lendo a descrição da vaga", "Entendendo a empresa", "Montando perguntas prováveis"];
+
+function Preparacao({ c, onVoltar }) {
+  const [prep, setPrep] = useState(null);
+  const [estado, setEstado] = useState("carregando"); // carregando | vazio | gerando | pronto | erro
+  const [erro, setErro] = useState("");
+  const [passo, setPasso] = useState(0);
+
+  // Ao abrir: busca a última preparação salva (GET). 404 = ainda não tem.
+  useEffect(() => {
+    verPreparacao(c.id)
+      .then((dados) => {
+        setPrep(dados);
+        setEstado("pronto");
+      })
+      .catch((e) => {
+        if (e.status === 404) {
+          setEstado("vazio");
+        } else {
+          setErro("Não consegui falar com a API.");
+          setEstado("erro");
+        }
+      });
+  }, [c.id]);
+
+  // Enquanto a IA trabalha, os passos vão avançando na tela
+  useEffect(() => {
+    if (estado !== "gerando") return;
+    setPasso(0);
+    const timer = setInterval(() => setPasso((p) => Math.min(p + 1, PASSOS_IA.length - 1)), 1500);
+    return () => clearInterval(timer);
+  }, [estado]);
+
+  async function gerar() {
+    setEstado("gerando");
+    setErro("");
+    try {
+      const dados = await gerarPreparacao(c.id); // POST → 201
+      setPrep(dados);
+      setEstado("pronto");
+    } catch (e) {
+      // 422 = sem textos; 502 = problema na IA. A mensagem vem da própria API.
+      setErro(e.dados?.detail || "Algo deu errado ao gerar a preparação.");
+      setEstado(prep ? "pronto" : "erro");
+    }
+  }
+
+  const humor =
+    estado === "gerando" ? "pensando" : erro ? "preocupado" : estado === "pronto" ? "feliz" : "normal";
+
+  return (
+    <main className="entrar">
+      <button className="voltar" onClick={onVoltar}>← {c.empresa}</button>
+
+      <section className="prep-topo pontilhado">
+        <Petere tamanho={150} humor={humor} />
+        <div className="prep-titulo">
+          <small>PREPARAÇÃO · {c.empresa.toUpperCase()}</small>
+          <h1>Bora chegar pronto na entrevista.</h1>
+          <p>{c.vaga}: análise feita a partir dos textos da vaga e da empresa que você colou.</p>
+        </div>
+        <button className="btn-escuro grande" onClick={gerar} disabled={estado === "gerando" || estado === "carregando"}>
+          {estado === "gerando" ? "Analisando…" : prep ? "Gerar novamente" : "Gerar preparação"}
+        </button>
+      </section>
+
+      {erro && <div className="alerta" role="alert">{erro}</div>}
+
+      {estado === "vazio" && (
+        <div className="vazio">
+          <strong>Nenhuma preparação ainda</strong>
+          <span>Clique em “Gerar preparação” e o Petere analisa a vaga para você.</span>
+        </div>
+      )}
+
+      {estado === "gerando" && (
+        <div className="progresso-ia" aria-live="polite">
+          <div className="barra-ia">
+            <div style={{ width: `${((passo + 1) / PASSOS_IA.length) * 100}%` }} />
+          </div>
+          {PASSOS_IA.map((texto, i) => (
+            <div key={texto} className={i <= passo ? "passo-ia ativo" : "passo-ia"}>
+              {i < passo ? "✓" : i === passo ? "…" : "○"} {texto}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {estado === "pronto" && prep && (
+        <>
+          <div className="prep-grade entrar">
+            <section className="prep-card">
+              <h2>Quem é a empresa</h2>
+              <p>{prep.resumo_empresa}</p>
+            </section>
+            <section className="prep-card escuro">
+              <h2>O que a vaga pede de verdade</h2>
+              <ul>{prep.o_que_a_vaga_pede.map((x) => <li key={x}>{x}</li>)}</ul>
+            </section>
+            <section className="prep-card broto">
+              <h2>Perguntas prováveis</h2>
+              <ol>{prep.perguntas_provaveis.map((x) => <li key={x}>{x}</li>)}</ol>
+            </section>
+            <section className="prep-card">
+              <h2>O que destacar sobre você</h2>
+              <ul>{prep.o_que_destacar.map((x) => <li key={x}>{x}</li>)}</ul>
+            </section>
+          </div>
+          <p className="aviso-ia">
+            Gerado por IA em {new Date(prep.criado_em).toLocaleString("pt-BR")}, a partir dos textos que você forneceu.
+            Confira as informações antes da entrevista.
+          </p>
+        </>
+      )}
     </main>
   );
 }

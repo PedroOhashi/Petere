@@ -224,3 +224,38 @@ main { display: flex; flex-direction: column; gap: 20px; padding-top: 28px; }
 .lado-escuro p { margin: 0; color: #c7dfc0; line-height: 1.5; }
 .lado-escuro .btn-broto:disabled { opacity: 0.6; cursor: not-allowed; }
 .lado-mascote { align-self: center; }
+
+/* Textos para a IA (detalhe) */
+.campo-texto { display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; }
+.campo-texto textarea {
+  border: 1.5px solid #c9ddbb; border-radius: 14px; padding: 12px 14px;
+  font: inherit; font-weight: 400; font-size: 15px; background: #fbfdf9; resize: vertical;
+}
+.alinhar-fim { align-self: flex-end; }
+.btn-escuro:disabled { opacity: 0.6; cursor: wait; }
+.dica-lado { color: #c7dfc0; font-size: 13px; }
+
+/* Preparação */
+.prep-topo { display: flex; flex-wrap: wrap; gap: 24px; align-items: center; border-radius: 32px; padding: 26px 32px; }
+.prep-titulo { flex: 1 1 360px; display: flex; flex-direction: column; gap: 8px; }
+.prep-titulo small { font-weight: 700; letter-spacing: 0.08em; color: #2f6b2a; }
+.prep-titulo h1 { font-size: 36px; font-weight: 800; line-height: 1.08; }
+.prep-titulo p { margin: 0; color: var(--suave); }
+
+.progresso-ia { background: #fff; border: 1px solid var(--borda); border-radius: 26px; padding: 28px; display: flex; flex-direction: column; gap: 14px; }
+.barra-ia { height: 10px; background: #eaf4e2; border-radius: 999px; overflow: hidden; }
+.barra-ia div { height: 100%; background: var(--folha); border-radius: 999px; transition: width 0.8s ease; }
+.passo-ia { font-size: 16px; color: #7a8c7d; }
+.passo-ia.ativo { color: var(--pedra); font-weight: 700; }
+
+.prep-grade { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+.prep-card { background: #fff; border: 1px solid var(--borda); border-radius: 26px; padding: 24px; display: flex; flex-direction: column; gap: 10px; }
+.prep-card h2 { font-size: 18px; font-weight: 700; }
+.prep-card p, .prep-card ul, .prep-card ol { margin: 0; line-height: 1.7; color: var(--suave); }
+.prep-card ul, .prep-card ol { padding-left: 20px; }
+.prep-card.escuro { background: var(--pedra); border-color: var(--pedra); }
+.prep-card.escuro h2 { color: var(--broto); }
+.prep-card.escuro ul { color: #e9f9dd; }
+.prep-card.broto { background: var(--broto); border-color: var(--broto); }
+.prep-card.broto ol { color: var(--pedra); }
+.aviso-ia { margin: 0; font-size: 13px; color: #4a6450; }

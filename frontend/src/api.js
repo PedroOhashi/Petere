@@ -41,3 +41,9 @@ export const editarEtapa = (etapaId, dados) =>
 
 export const apagarEtapa = (etapaId) =>
   pedir(`/etapas/${etapaId}`, { method: "DELETE" });
+
+export const verPreparacao = (candidaturaId) =>
+  pedir(`/candidaturas/${candidaturaId}/preparacao`);
+
+export const gerarPreparacao = (candidaturaId) =>
+  pedir(`/candidaturas/${candidaturaId}/preparacao`, { method: "POST" });
