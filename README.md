@@ -27,6 +27,8 @@ O recurso principal é a **Candidatura**: cada vaga a que você se candidatou vi
 4. **Prepara:** uma IA lê a descrição da vaga e o texto da empresa e monta um guia de entrevista: quem é a empresa, o que a vaga pede, perguntas prováveis e o que destacar.
 
 ![Lista de candidaturas](docs/candidaturas.png)
+![Nova candidatura com validação](docs/nova-candidatura.png)
+![Linha do processo de uma candidatura](docs/etapas.png)
 
 ## ✨ Funcionalidades
 
