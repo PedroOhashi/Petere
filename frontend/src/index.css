@@ -287,3 +287,33 @@ main { display: flex; flex-direction: column; gap: 20px; padding-top: 28px; }
 }
 .tema-opcao.ativo { border: 2.5px solid var(--escuro); background: var(--fundo); }
 .amostra { width: 32px; height: 32px; border-radius: 10px; flex: none; }
+
+/* Recomendações */
+.perfil-resumo {
+  display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between;
+  background: #fff; border: 1px solid var(--borda); border-radius: 22px; padding: 14px 18px;
+}
+.tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.tag { background: var(--selo); border-radius: 999px; padding: 5px 12px; font-size: 13px; font-weight: 600; }
+.tag.forte { background: var(--escuro); color: var(--no-escuro); }
+
+.rec-resumo { margin: 0; font-size: 17px; line-height: 1.5; color: var(--suave); }
+.rec-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; }
+.rec-card {
+  background: #fff; border: 1px solid var(--borda); border-radius: 24px; padding: 22px;
+  display: flex; flex-direction: column; gap: 12px; transition: transform 0.2s, box-shadow 0.2s;
+}
+.rec-card:hover { transform: translateY(-3px); box-shadow: 0 14px 30px -18px rgba(0, 0, 0, 0.35); }
+.rec-card h2 { font-size: 18px; font-weight: 700; line-height: 1.25; }
+.rec-card p { margin: 0; color: var(--suave); line-height: 1.5; }
+
+.links-vaga { display: flex; flex-wrap: wrap; gap: 6px; }
+.btn-link {
+  display: inline-flex; align-items: center; height: 36px; padding: 0 12px; border-radius: 999px;
+  border: 1.5px solid var(--campo-borda); color: var(--escuro); text-decoration: none; font-size: 13px; font-weight: 600;
+}
+.btn-link:hover { background: var(--superficie); }
+.btn-cadastrar {
+  margin-top: auto; height: 44px; border-radius: 14px; border: 0;
+  background: var(--destaque); color: var(--escuro); font-weight: 700;
+}

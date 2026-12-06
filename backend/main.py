@@ -7,8 +7,9 @@ import schemas
 from database import Base, engine, get_db
 
 import json
+from urllib.parse import quote_plus
 
-from ia import ErroIA, gerar_preparacao
+from ia import ErroIA, gerar_preparacao, gerar_recomendacoes
 
 # Cria as tabelas no banco (se ainda não existirem)
 Base.metadata.create_all(bind=engine)
@@ -232,3 +233,91 @@ def ver_preparacao(candidatura_id: int, db: Session = Depends(get_db)):
     if preparacao is None:
         raise HTTPException(status_code=404, detail="Nenhuma preparação gerada ainda")
     return preparacao_para_resposta(preparacao)
+
+# ---------------- PERFIL ----------------
+
+@app.get("/perfil", response_model=schemas.PerfilResposta)
+def ver_perfil(db: Session = Depends(get_db)):
+    perfil = db.get(models.Perfil, 1)
+    if perfil is None:
+        raise HTTPException(status_code=404, detail="Perfil ainda não preenchido")
+    return perfil
+
+
+# PUT = substitui o perfil inteiro (cria na primeira vez)
+@app.put("/perfil", response_model=schemas.PerfilResposta)
+def salvar_perfil(dados: schemas.PerfilBase, db: Session = Depends(get_db)):
+    perfil = db.get(models.Perfil, 1)
+    if perfil is None:
+        perfil = models.Perfil(id=1, **dados.model_dump())
+        db.add(perfil)
+    else:
+        for campo, valor in dados.model_dump().items():
+            setattr(perfil, campo, valor)
+    db.commit()
+    db.refresh(perfil)
+    return perfil
+
+
+# ---------------- RECOMENDAÇÕES ----------------
+
+def montar_links(cargo: str, cidade: str | None, modalidade: str) -> dict[str, str]:
+    """Transforma um cargo em links de busca prontos nos sites de vagas.
+    Quem monta os links é o código (não a IA), então eles sempre funcionam."""
+    remoto = modalidade == "Remoto"
+    local = "Brasil" if remoto or not cidade else cidade
+    termo = f"{cargo} remoto" if remoto else cargo
+
+    q = quote_plus(termo)
+    l = quote_plus(local)
+
+    linkedin = f"https://www.linkedin.com/jobs/search/?keywords={quote_plus(cargo)}&location={l}"
+    if remoto:
+        linkedin += "&f_WT=2"  # filtro de vagas remotas do LinkedIn
+
+    return {
+        "LinkedIn": linkedin,
+        "Gupy": f"https://portal.gupy.io/job-search/term={quote_plus(cargo)}",
+        "Indeed": f"https://br.indeed.com/empregos?q={q}&l={'' if remoto else l}",
+        "Google": f"https://www.google.com/search?q={quote_plus('vagas ' + termo + ' ' + local)}",
+    }
+
+
+def recomendacao_para_resposta(r: models.Recomendacao) -> schemas.RecomendacaoResposta:
+    return schemas.RecomendacaoResposta(id=r.id, criado_em=r.criado_em, **json.loads(r.conteudo))
+
+
+# GERAR recomendações novas a partir do perfil
+@app.post(
+    "/recomendacoes",
+    response_model=schemas.RecomendacaoResposta,
+    status_code=status.HTTP_201_CREATED,
+)
+def gerar_recomendacoes_rota(db: Session = Depends(get_db)):
+    perfil = db.get(models.Perfil, 1)
+    if perfil is None:
+        raise HTTPException(status_code=422, detail="Preencha seu perfil antes de pedir recomendações.")
+
+    try:
+        dados = gerar_recomendacoes(perfil)
+    except ErroIA as erro:
+        raise HTTPException(status_code=502, detail=str(erro))
+
+    # Para cada cargo sugerido pela IA, o código monta os links de busca
+    for sugestao in dados["sugestoes"]:
+        sugestao["links"] = montar_links(sugestao["cargo"], perfil.cidade, perfil.modalidade)
+
+    recomendacao = models.Recomendacao(conteudo=json.dumps(dados, ensure_ascii=False))
+    db.add(recomendacao)
+    db.commit()
+    db.refresh(recomendacao)
+    return recomendacao_para_resposta(recomendacao)
+
+
+# VER as últimas recomendações geradas
+@app.get("/recomendacoes", response_model=schemas.RecomendacaoResposta)
+def ver_recomendacoes(db: Session = Depends(get_db)):
+    recomendacao = db.query(models.Recomendacao).order_by(models.Recomendacao.id.desc()).first()
+    if recomendacao is None:
+        raise HTTPException(status_code=404, detail="Nenhuma recomendação gerada ainda")
+    return recomendacao_para_resposta(recomendacao)

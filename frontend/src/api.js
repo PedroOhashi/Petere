@@ -52,3 +52,12 @@ export const verConfiguracao = () => pedir("/configuracao");
 
 export const salvarConfiguracao = (dados) =>
   pedir("/configuracao", { method: "PUT", body: JSON.stringify(dados) });
+
+export const verPerfil = () => pedir("/perfil");
+
+export const salvarPerfil = (dados) =>
+  pedir("/perfil", { method: "PUT", body: JSON.stringify(dados) });
+
+export const verRecomendacoes = () => pedir("/recomendacoes");
+
+export const gerarRecomendacoes = () => pedir("/recomendacoes", { method: "POST" });

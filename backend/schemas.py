@@ -81,3 +81,34 @@ class ConfiguracaoBase(BaseModel):
 
 class ConfiguracaoResposta(ConfiguracaoBase):
     model_config = ConfigDict(from_attributes=True)
+
+Nivel = Literal["Estágio", "Trainee", "Júnior", "Pleno", "Sênior"]
+Modalidade = Literal["Qualquer", "Presencial", "Híbrido", "Remoto"]
+
+
+class PerfilBase(BaseModel):
+    area: str = Field(min_length=1, max_length=60, examples=["Tecnologia"])
+    cargo_desejado: str = Field(min_length=1, max_length=80, examples=["Desenvolvedor Back-end"])
+    nivel: Nivel = "Estágio"
+    cidade: Optional[str] = Field(default=None, max_length=60, examples=["Recife"])
+    modalidade: Modalidade = "Qualquer"
+    habilidades: Optional[str] = Field(default=None, max_length=500, examples=["Python, SQL, React"])
+    sobre: Optional[str] = Field(default=None, max_length=1000)
+
+
+class PerfilResposta(PerfilBase):
+    model_config = ConfigDict(from_attributes=True)
+
+
+class Sugestao(BaseModel):
+    cargo: str
+    motivo: str
+    palavras_chave: list[str]
+    links: dict[str, str]  # ex.: {"LinkedIn": "https://...", "Gupy": "https://..."}
+
+
+class RecomendacaoResposta(BaseModel):
+    id: int
+    criado_em: datetime
+    resumo: str
+    sugestoes: list[Sugestao]

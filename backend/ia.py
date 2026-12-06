@@ -2,10 +2,9 @@ import json
 import os
 import time
 
-from google.genai import errors
 from dotenv import load_dotenv
 from google import genai
-from google.genai import types
+from google.genai import errors, types
 
 load_dotenv()  # lê o arquivo .env
 
@@ -15,6 +14,57 @@ MODELO = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
 class ErroIA(Exception):
     """Erro ao falar com a IA (chave faltando, cota estourada, resposta estranha...)."""
 
+
+# Tradução dos erros do Google para mensagens que o usuário entende
+MENSAGENS = {
+    400: "A IA recusou o pedido. Confira o nome do modelo no arquivo .env (GEMINI_MODEL).",
+    401: "A chave da IA é inválida. Confira a GEMINI_API_KEY no arquivo .env.",
+    403: "A chave da IA não tem permissão para usar este modelo.",
+    404: "O modelo configurado não existe mais. Troque o GEMINI_MODEL no arquivo .env.",
+    429: "A cota gratuita da IA acabou por agora. Espere alguns minutos e tente de novo.",
+    503: "A IA do Google está sobrecarregada agora. Tente de novo em alguns segundos.",
+}
+
+
+def chamar_ia(prompt: str) -> dict:
+    """Manda o prompt para o Gemini e devolve a resposta já convertida de JSON.
+    Usada pela preparação e pelas recomendações."""
+    chave = os.getenv("GEMINI_API_KEY")
+    if not chave:
+        raise ErroIA("A chave GEMINI_API_KEY não está configurada no arquivo backend/.env")
+
+    cliente = genai.Client(api_key=chave)
+
+    for tentativa in range(3):  # até 3 tentativas
+        try:
+            resposta = cliente.models.generate_content(
+                model=MODELO,
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    response_mime_type="application/json",
+                    temperature=0.4,
+                ),
+            )
+            return json.loads(resposta.text)
+
+        except errors.APIError as erro:
+            print(f"Erro da IA (tentativa {tentativa + 1}): {erro}")
+            if erro.code in (500, 503) and tentativa < 2:
+                time.sleep(2 * (tentativa + 1))  # espera 2s, depois 4s
+                continue
+            raise ErroIA(MENSAGENS.get(erro.code, f"A IA respondeu com um erro ({erro.code}). Tente de novo.")) from erro
+
+        except json.JSONDecodeError as erro:
+            raise ErroIA("A IA respondeu num formato inesperado. Tente de novo.") from erro
+
+        except Exception as erro:
+            print(f"Erro inesperado ao falar com a IA: {erro}")
+            raise ErroIA("Não consegui falar com a IA. Verifique sua conexão com a internet.") from erro
+
+    raise ErroIA("Não consegui uma resposta da IA. Tente de novo.")
+
+
+# ---------------- PREPARAÇÃO PARA ENTREVISTA ----------------
 
 def montar_prompt(c) -> str:
     return f"""Você é o Petere, um assistente que ajuda estudantes brasileiros a se prepararem
@@ -41,56 +91,64 @@ SOBRE A EMPRESA:
 {c.sobre_empresa or "(não informado)"}
 """
 
-# Tradução dos erros do Google para mensagens que o usuário entende
-MENSAGENS = {
-    400: "A IA recusou o pedido. Confira o nome do modelo no arquivo .env (GEMINI_MODEL).",
-    401: "A chave da IA é inválida. Confira a GEMINI_API_KEY no arquivo .env.",
-    403: "A chave da IA não tem permissão para usar este modelo.",
-    404: "O modelo configurado não existe mais. Troque o GEMINI_MODEL no arquivo .env.",
-    429: "A cota gratuita da IA acabou por agora. Espere alguns minutos e tente de novo.",
-    503: "A IA do Google está sobrecarregada agora. Tente de novo em alguns segundos.",
-}
-
 
 def gerar_preparacao(c) -> dict:
-    chave = os.getenv("GEMINI_API_KEY")
-    if not chave:
-        raise ErroIA("A chave GEMINI_API_KEY não está configurada no arquivo backend/.env")
-
-    cliente = genai.Client(api_key=chave)
-
-    for tentativa in range(3):  # até 3 tentativas
-        try:
-            resposta = cliente.models.generate_content(
-                model=MODELO,
-                contents=montar_prompt(c),
-                config=types.GenerateContentConfig(
-                    response_mime_type="application/json",
-                    temperature=0.4,
-                ),
-            )
-            dados = json.loads(resposta.text)
-            break  # deu certo, sai do loop
-
-        except errors.APIError as erro:
-            print(f"Erro da IA (tentativa {tentativa + 1}): {erro}")  # detalhe técnico fica no terminal
-            # Sobrecarga é temporária: espera e tenta de novo (2s, depois 4s)
-            if erro.code in (500, 503) and tentativa < 2:
-                time.sleep(2 * (tentativa + 1))
-                continue
-            raise ErroIA(MENSAGENS.get(erro.code, f"A IA respondeu com um erro ({erro.code}). Tente de novo.")) from erro
-
-        except json.JSONDecodeError as erro:
-            raise ErroIA("A IA respondeu num formato inesperado. Tente gerar de novo.") from erro
-
-        except Exception as erro:
-            print(f"Erro inesperado ao falar com a IA: {erro}")
-            raise ErroIA("Não consegui falar com a IA. Verifique sua conexão com a internet.") from erro
-
-    # Garante o formato certo mesmo se a IA variar um pouco
+    dados = chamar_ia(montar_prompt(c))
     return {
         "resumo_empresa": str(dados.get("resumo_empresa", "")),
         "o_que_a_vaga_pede": [str(x) for x in dados.get("o_que_a_vaga_pede", [])][:5],
         "perguntas_provaveis": [str(x) for x in dados.get("perguntas_provaveis", [])][:5],
         "o_que_destacar": [str(x) for x in dados.get("o_que_destacar", [])][:4],
     }
+
+
+# ---------------- RECOMENDAÇÕES DE VAGAS ----------------
+
+def montar_prompt_recomendacoes(p) -> str:
+    return f"""Você é o Petere, um assistente de carreira para pessoas no Brasil.
+Com base no perfil abaixo, sugira de 4 a 6 cargos que essa pessoa deveria procurar nos sites de vagas.
+
+Regras:
+- Sugira TÍTULOS DE CARGO como aparecem em anúncios no Brasil (ex.: "Estágio em Desenvolvimento Back-end").
+- Respeite o nível da pessoa: para "Estágio", sugira estágios; para "Júnior", vagas júnior; e assim por diante.
+- NÃO invente empresas nem vagas específicas. Sugira apenas o que procurar.
+- Inclua pelo menos uma sugestão próxima do cargo desejado e outras em áreas vizinhas que combinem com as habilidades.
+
+Responda SOMENTE com um JSON neste formato:
+{{
+  "resumo": "1 a 2 frases sobre o perfil e a direção sugerida",
+  "sugestoes": [
+    {{
+      "cargo": "título do cargo para buscar",
+      "motivo": "1 frase explicando por que combina com o perfil",
+      "palavras_chave": ["2 a 4 termos que costumam aparecer nessas vagas"]
+    }}
+  ]
+}}
+
+Escreva em português do Brasil, com linguagem simples e direta.
+
+PERFIL
+Área: {p.area}
+Cargo desejado: {p.cargo_desejado}
+Nível: {p.nivel}
+Cidade: {p.cidade or "(não informada)"}
+Modalidade: {p.modalidade}
+Habilidades: {p.habilidades or "(não informadas)"}
+Sobre a pessoa: {p.sobre or "(não informado)"}
+"""
+
+
+def gerar_recomendacoes(p) -> dict:
+    dados = chamar_ia(montar_prompt_recomendacoes(p))
+    sugestoes = []
+    for s in dados.get("sugestoes", [])[:6]:
+        cargo = str(s.get("cargo", "")).strip()
+        if not cargo:
+            continue  # ignora sugestão sem cargo
+        sugestoes.append({
+            "cargo": cargo,
+            "motivo": str(s.get("motivo", "")),
+            "palavras_chave": [str(x) for x in s.get("palavras_chave", [])][:4],
+        })
+    return {"resumo": str(dados.get("resumo", "")), "sugestoes": sugestoes}

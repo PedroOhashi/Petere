@@ -57,3 +57,23 @@ class Configuracao(Base):
 
     id = Column(Integer, primary_key=True)
     cor = Column(String(20), nullable=False, default="musgo")
+
+class Perfil(Base):
+    __tablename__ = "perfil"
+
+    id = Column(Integer, primary_key=True)
+    area = Column(String(60), nullable=False)
+    cargo_desejado = Column(String(80), nullable=False)
+    nivel = Column(String(20), nullable=False, default="Estágio")
+    cidade = Column(String(60), nullable=True)
+    modalidade = Column(String(20), nullable=False, default="Qualquer")
+    habilidades = Column(Text, nullable=True)
+    sobre = Column(Text, nullable=True)
+
+
+class Recomendacao(Base):
+    __tablename__ = "recomendacoes"
+
+    id = Column(Integer, primary_key=True, index=True)
+    conteudo = Column(Text, nullable=False)  # as sugestões da IA, guardadas como JSON
+    criado_em = Column(DateTime, nullable=False, default=datetime.now)

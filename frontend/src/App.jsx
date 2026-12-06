@@ -9,10 +9,14 @@ import {
   editarCandidatura,
   editarEtapa,
   gerarPreparacao,
+  gerarRecomendacoes,
   listarCandidaturas,
   listarEtapas,
+  verPerfil,
   verPreparacao,
+  verRecomendacoes,
   salvarConfiguracao,
+  salvarPerfil,
   verConfiguracao
 } from "./api";
 
@@ -67,6 +71,13 @@ export default function App() {
   const [aviso, setAviso] = useState("");
   const [dica, setDica] = useState(0);
   const [selecionadaId, setSelecionadaId] = useState(null);
+  const [rascunho, setRascunho] = useState(null); // candidatura pré-preenchida vinda das recomendações
+
+  function cadastrarDaRecomendacao(cargo) {
+    setRascunho({ vaga: cargo });
+    setTela("nova");
+  }
+
   const [config, setConfig] = useState({ cor: "musgo" });
 
   // Busca o tema salvo na API
@@ -103,6 +114,7 @@ export default function App() {
   async function salvar(dados) {
     const nova = await criarCandidatura(dados); // POST → 201
     setCandidaturas((lista) => [nova, ...lista]);
+    setRascunho(null);
     setFiltro("Todas");
     setTela("lista");
     mostrarAviso("Candidatura salva!");
@@ -167,8 +179,9 @@ async function atualizarCandidatura(c, dados) {
         <div className="nav-links">
           <button className={tela === "inicio" ? "ativo" : ""} onClick={() => setTela("inicio")}>Início</button>
           <button className={tela === "lista" ? "ativo" : ""} onClick={() => setTela("lista")}>Candidaturas</button>
+          <button className={tela === "recomendacoes" ? "ativo" : ""} onClick={() => setTela("recomendacoes")}>Recomendações</button>
           <button className={tela === "meu-petere" ? "ativo" : ""} onClick={() => setTela("meu-petere")}>Meu Petere</button>
-          <button className="btn-escuro" onClick={() => setTela("nova")}>+ Nova</button>
+          <button className="btn-escuro" onClick={() => { setRascunho(null); setTela("nova"); }}>+ Nova</button>
         </div>
       </nav>
 
@@ -310,9 +323,21 @@ async function atualizarCandidatura(c, dados) {
       {tela === "meu-petere" && (
         <MeuPetere key={config.cor} config={config} onSalvar={salvarConfig} />
       )}
+
+      {/* ---------- Tela: Recomendações ---------- */}
+      {tela === "recomendacoes" && (
+        <Recomendacoes onCadastrar={cadastrarDaRecomendacao} onAviso={mostrarAviso} />
+      )}
       
       {/* ---------- Tela: Nova ---------- */}
-      {tela === "nova" && <NovaCandidatura onSalvar={salvar} onCancelar={() => setTela("lista")} />}
+      {tela === "nova" && (
+        <NovaCandidatura
+          key={rascunho ? rascunho.vaga : "nova"}
+          inicial={rascunho}
+          onSalvar={salvar}
+          onCancelar={() => { setRascunho(null); setTela("lista"); }}
+        />
+      )}
 
       {/* ---------- Aviso flutuante ---------- */}
       {aviso && (
@@ -399,8 +424,8 @@ function BotaoSegurar({ onConfirmar, nome }) {
 // ---------- Formulário de nova candidatura ----------
 const FORM_VAZIO = { empresa: "", vaga: "", link: "", status: "Inscrito", descricao_vaga: "", sobre_empresa: "" };
 
-function NovaCandidatura({ onSalvar, onCancelar }) {
-  const [form, setForm] = useState(FORM_VAZIO);
+function NovaCandidatura({ onSalvar, onCancelar, inicial }) {
+  const [form, setForm] = useState({ ...FORM_VAZIO, ...inicial });
   const [erros, setErros] = useState({});
 
   function mudar(campo) {
@@ -896,6 +921,226 @@ function MeuPetere({ config, onSalvar }) {
           </button>
         </div>
       </form>
+    </main>
+  );
+}
+
+// ---------- Aba "Recomendações": perfil + sugestões de vagas ----------
+const NIVEIS = ["Estágio", "Trainee", "Júnior", "Pleno", "Sênior"];
+const MODALIDADES = ["Qualquer", "Presencial", "Híbrido", "Remoto"];
+const PERFIL_VAZIO = {
+  area: "", cargo_desejado: "", nivel: "Estágio", cidade: "",
+  modalidade: "Qualquer", habilidades: "", sobre: "",
+};
+
+// A API devolve null nos campos vazios; o formulário precisa de "" (texto vazio)
+function semNulos(objeto) {
+  return Object.fromEntries(Object.entries(objeto).map(([k, v]) => [k, v ?? ""]));
+}
+
+function Recomendacoes({ onCadastrar, onAviso }) {
+  const [form, setForm] = useState(PERFIL_VAZIO);
+  const [temPerfil, setTemPerfil] = useState(false);
+  const [editando, setEditando] = useState(false);
+  const [carregando, setCarregando] = useState(true);
+  const [erros, setErros] = useState({});
+  const [salvando, setSalvando] = useState(false);
+  const [recs, setRecs] = useState(null);
+  const [gerando, setGerando] = useState(false);
+  const [erroRec, setErroRec] = useState("");
+
+  // Ao abrir: busca o perfil (404 = ainda não tem → abre o formulário) e as últimas recomendações
+  useEffect(() => {
+    verPerfil()
+      .then((p) => {
+        setForm({ ...PERFIL_VAZIO, ...semNulos(p) });
+        setTemPerfil(true);
+      })
+      .catch(() => setEditando(true))
+      .finally(() => setCarregando(false));
+    verRecomendacoes().then(setRecs).catch(() => {});
+  }, []);
+
+  function mudar(campo) {
+    return (e) => {
+      setForm({ ...form, [campo]: e.target.value });
+      setErros({ ...erros, [campo]: "" });
+    };
+  }
+
+  async function salvar(e) {
+    e.preventDefault();
+    const novos = {};
+    if (!form.area.trim()) novos.area = "Campo obrigatório";
+    if (!form.cargo_desejado.trim()) novos.cargo_desejado = "Campo obrigatório";
+    if (Object.keys(novos).length > 0) {
+      setErros(novos);
+      return;
+    }
+    setSalvando(true);
+    try {
+      await salvarPerfil({
+        ...form,
+        area: form.area.trim(),
+        cargo_desejado: form.cargo_desejado.trim(),
+        cidade: form.cidade.trim() || null,
+        habilidades: form.habilidades.trim() || null,
+        sobre: form.sobre.trim() || null,
+      }); // PUT
+      setTemPerfil(true);
+      setEditando(false);
+      setErros({});
+      onAviso("Perfil salvo!");
+    } catch (er) {
+      setErros({ geral: er.status === 422 ? "Algum campo está inválido." : "Não consegui salvar. A API está rodando?" });
+    } finally {
+      setSalvando(false);
+    }
+  }
+
+  async function gerar() {
+    setGerando(true);
+    setErroRec("");
+    try {
+      setRecs(await gerarRecomendacoes()); // POST → 201
+    } catch (er) {
+      setErroRec(er.dados?.detail || "Algo deu errado ao buscar recomendações.");
+    } finally {
+      setGerando(false);
+    }
+  }
+
+  const humor = gerando ? "pensando" : erroRec ? "preocupado" : recs ? "feliz" : "normal";
+
+  return (
+    <main className="entrar">
+      <section className="prep-topo pontilhado">
+        <Petere tamanho={140} humor={humor} />
+        <div className="prep-titulo">
+          <small>RECOMENDAÇÕES</small>
+          <h1>Vagas que combinam com você.</h1>
+          <p>Conte um pouco sobre você e o Petere sugere cargos para procurar, com links prontos para as vagas reais.</p>
+        </div>
+        {temPerfil && !editando && (
+          <button className="btn-escuro grande" onClick={gerar} disabled={gerando}>
+            {gerando ? "Procurando…" : recs ? "Gerar de novo" : "Ver recomendações"}
+          </button>
+        )}
+      </section>
+
+      {carregando && <p>Carregando…</p>}
+
+      {/* ----- Formulário do perfil ----- */}
+      {!carregando && editando && (
+        <form className="form" onSubmit={salvar} noValidate>
+          <h1>Seu perfil</h1>
+          <p className="suave">Quanto mais completo, melhores as recomendações.</p>
+          {erros.geral && <div className="alerta" role="alert">{erros.geral}</div>}
+
+          <div className="campos">
+            <label>
+              Área *
+              <input className={erros.area ? "invalido" : ""} value={form.area} onChange={mudar("area")} placeholder="Ex.: Tecnologia, Marketing, Design" />
+              <small className="erro">{erros.area}</small>
+            </label>
+            <label>
+              Cargo desejado *
+              <input className={erros.cargo_desejado ? "invalido" : ""} value={form.cargo_desejado} onChange={mudar("cargo_desejado")} placeholder="Ex.: Desenvolvedor Back-end" />
+              <small className="erro">{erros.cargo_desejado}</small>
+            </label>
+            <label>
+              Nível
+              <select value={form.nivel} onChange={mudar("nivel")}>
+                {NIVEIS.map((n) => <option key={n}>{n}</option>)}
+              </select>
+            </label>
+            <label>
+              Modalidade
+              <select value={form.modalidade} onChange={mudar("modalidade")}>
+                {MODALIDADES.map((m) => <option key={m}>{m}</option>)}
+              </select>
+            </label>
+            <label>
+              Cidade
+              <input value={form.cidade} onChange={mudar("cidade")} placeholder="Ex.: Recife" />
+            </label>
+          </div>
+
+          <label>
+            Habilidades
+            <small>Separe por vírgula. Ex.: Python, SQL, Excel, comunicação</small>
+            <textarea rows={2} value={form.habilidades} onChange={mudar("habilidades")} />
+          </label>
+          <label>
+            Sobre você
+            <small>O que você estuda ou faz, projetos, o que te interessa.</small>
+            <textarea rows={3} value={form.sobre} onChange={mudar("sobre")} />
+          </label>
+
+          <div className="linha fim">
+            {temPerfil && (
+              <button type="button" className="btn-borda" onClick={() => setEditando(false)}>Cancelar</button>
+            )}
+            <button type="submit" className="btn-escuro" disabled={salvando}>
+              {salvando ? "Salvando…" : "Salvar perfil"}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* ----- Resumo do perfil salvo ----- */}
+      {!carregando && temPerfil && !editando && (
+        <div className="perfil-resumo">
+          <div className="tags">
+            <span className="tag forte">{form.cargo_desejado}</span>
+            <span className="tag">{form.area}</span>
+            <span className="tag">{form.nivel}</span>
+            <span className="tag">{form.modalidade}</span>
+            {form.cidade && <span className="tag">{form.cidade}</span>}
+          </div>
+          <button className="btn-borda" onClick={() => setEditando(true)}>Editar perfil</button>
+        </div>
+      )}
+
+      {erroRec && <div className="alerta" role="alert">{erroRec}</div>}
+
+      {gerando && (
+        <div className="progresso-ia" aria-live="polite">
+          <div className="passo-ia ativo">… O Petere está analisando o seu perfil e pensando nos melhores cargos para você.</div>
+        </div>
+      )}
+
+      {/* ----- Sugestões ----- */}
+      {recs && !gerando && !editando && (
+        <>
+          <p className="rec-resumo">{recs.resumo}</p>
+          <div className="rec-grade entrar">
+            {recs.sugestoes.map((s) => (
+              <article key={s.cargo} className="rec-card">
+                <h2>{s.cargo}</h2>
+                <p>{s.motivo}</p>
+                <div className="tags">
+                  {s.palavras_chave.map((p) => <span key={p} className="tag">{p}</span>)}
+                </div>
+                <div className="links-vaga">
+                  {Object.entries(s.links).map(([site, url]) => (
+                    <a key={site} className="btn-link" href={url} target="_blank" rel="noopener noreferrer">
+                      {site} ↗
+                    </a>
+                  ))}
+                </div>
+                <button className="btn-cadastrar" onClick={() => onCadastrar(s.cargo)}>
+                  Achei uma vaga → cadastrar
+                </button>
+              </article>
+            ))}
+          </div>
+          <p className="aviso-ia">
+            Sugestões geradas por IA em {new Date(recs.criado_em).toLocaleString("pt-BR")}, a partir do seu perfil.
+            Os links abrem buscas reais nos sites de vagas.
+          </p>
+        </>
+      )}
     </main>
   );
 }

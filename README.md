@@ -38,6 +38,7 @@ O recurso principal é a **Candidatura**: cada vaga a que você se candidatou vi
 - Filtros por status, filtro "No vácuo" e busca por empresa ou vaga
 - Etapas do processo ligadas à candidatura (chave estrangeira)
 - Preparação para entrevista com IA (Google Gemini), salva no banco
+- **Recomendações:** você preenche seu perfil e o Petere sugere cargos que combinam com você, com links de busca prontos no LinkedIn, Gupy, Indeed e Google
 - **Meu Petere:** escolha a cor do tema, que muda o site inteiro
 - Petere, o mascote de pedra, que muda de humor conforme o que acontece
 
@@ -83,6 +84,8 @@ Petere/
 candidaturas (1) ──< (N) etapas
 candidaturas (1) ──< (N) preparacoes
 configuracao  (tema escolhido em "Meu Petere")
+perfil        (perfil do usuário, para as recomendações)
+recomendacoes (sugestões geradas pela IA)
 ```
 
 ---
@@ -134,7 +137,7 @@ Com o ambiente virtual ativo, dentro de `backend`:
 pytest -v
 ```
 
-São 26 testes que verificam o CRUD, os status 201/404/422, as etapas (chave estrangeira e cascade), o tema e a preparação com IA. A IA é simulada nos testes, então eles não gastam a cota nem precisam de internet, e usam um banco temporário em memória, sem tocar no `petere.db`.
+São 36 testes que verificam o CRUD, os status 201/404/422, as etapas (chave estrangeira e cascade), o tema e a preparação com IA. A IA é simulada nos testes, então eles não gastam a cota nem precisam de internet, e usam um banco temporário em memória, sem tocar no `petere.db`.
 
 > A IA é opcional para testar o resto: sem a chave, todo o site funciona, e só a preparação mostra um aviso de erro.
 
@@ -155,6 +158,10 @@ São 26 testes que verificam o CRUD, os status 201/404/422, as etapas (chave est
 | DELETE | `/etapas/{id}` | Apaga uma etapa | 204 · 404 |
 | GET | `/candidaturas/{id}/preparacao` | Última preparação | 200 · 404 |
 | POST | `/candidaturas/{id}/preparacao` | Gera preparação com IA | 201 · 404 · 422 · 502 |
+| GET | `/perfil` | Ver o perfil | 200 · 404 |
+| PUT | `/perfil` | Salvar o perfil | 200 · 422 |
+| GET | `/recomendacoes` | Últimas recomendações | 200 · 404 |
+| POST | `/recomendacoes` | Gerar recomendações com IA | 201 · 422 · 502 |
 | GET | `/configuracao` | Tema atual | 200 |
 | PUT | `/configuracao` | Salva o tema | 200 · 422 |
 
@@ -177,7 +184,7 @@ São 26 testes que verificam o CRUD, os status 201/404/422, as etapas (chave est
 - [x] **Bônus:** segundo recurso ligado por chave estrangeira (Etapas, e também Preparações)
 - [x] **Bônus:** editar pela tela (status, etapas, textos e tema)
 - [ ] Bônus: deploy
-- [x] **Bônus:** testes automáticos (26 testes com pytest)
+- [x] **Bônus:** testes automáticos (36 testes com pytest)
 
 ---
 
@@ -198,6 +205,7 @@ A **preparação para entrevista** usa o **Google Gemini**:
 - O modelo deve usar **apenas esses textos** e não inventar fatos. Nos testes, quando colei um texto de outra empresa, a IA percebeu e avisou, em vez de inventar.
 - A resposta vem em JSON (resumo, requisitos, perguntas e o que destacar), é validada e salva no banco, para não gastar a cota da IA à toa.
 - Se a IA estiver sobrecarregada, a API tenta de novo automaticamente. Outros erros (chave inválida, cota) viram mensagens claras na tela.
+- As **recomendações** usam o mesmo Gemini: a IA lê o perfil e sugere títulos de cargo (sem inventar empresas nem vagas), e o próprio código transforma cada cargo em links de busca reais. Assim, nenhum link é inventado pela IA.
 
 ---
 
@@ -205,6 +213,7 @@ A **preparação para entrevista** usa o **Google Gemini**:
 
 - Login, para cada pessoa ter as suas candidaturas
 - Lembretes de follow-up por e-mail
+- Listar vagas reais dentro do Petere usando uma API de vagas (como Jooble ou Adzuna)
 - Agente que pesquisa a empresa sozinho na internet
 - Simulador de entrevista por voz
 - Deploy e testes automáticos
