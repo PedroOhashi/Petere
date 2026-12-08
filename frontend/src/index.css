@@ -360,7 +360,20 @@ main { display: flex; flex-direction: column; gap: 20px; padding-top: 28px; }
 .fu-in { flex: 0 0 auto !important; height: 42px; }
 .fu-rebuscar { align-self: flex-start; background: none; border: 0; padding: 0; color: var(--destaque-texto); font-weight: 600; text-decoration: underline; }
 
-.fu-mensagem { display: flex; flex-direction: column; gap: 12px; background: #fff; border: 2px solid var(--escuro); border-radius: 20px; padding: 18px; }
+@keyframes aparece { from { opacity: 0; } to { opacity: 1; } }
+.fu-fundo {
+  position: fixed; inset: 0; z-index: 20; background: rgba(22, 48, 28, 0.35);
+  display: flex; align-items: center; justify-content: center; padding: 20px; animation: aparece 0.2s both;
+}
+.fu-modal {
+  width: min(640px, 100%); max-height: calc(100vh - 40px); overflow-y: auto;
+  background: #fff; border-radius: 28px; padding: 24px; display: flex; flex-direction: column; gap: 14px;
+  box-shadow: 0 30px 60px -25px rgba(0, 0, 0, 0.5); animation: entra 0.25s both;
+}
+.fu-modal-topo { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; }
+.fu-modal .alerta { margin-top: 0; }
+.fu-escrevendo { display: flex; gap: 12px; align-items: center; color: var(--suave); font-weight: 600; }
+.aviso { z-index: 30; } /* o aviso "Mensagem copiada!" aparece por cima do pop-up */
 .fu-abrir { display: inline-flex; align-items: center; color: var(--escuro); text-decoration: none; }
 .fu-enviado {
   display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between;

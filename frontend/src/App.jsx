@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import Petere from "./Petere";
 import { PetereContexto, TEMAS, aplicarTema } from "./tema";
 import {
@@ -759,6 +760,24 @@ function FollowUp({ c, onAviso, onEnviado }) {
     listarContatos(c.id).then(setContatos).catch(() => {});
   }, [c.id]);
 
+  // Com o pop-up aberto, a tecla Esc fecha
+  useEffect(() => {
+    if (!escolhido) return;
+    function teclou(e) {
+      if (e.key === "Escape") {
+        setEscolhido(null);
+        setTexto(null);
+        setErro("");
+      }
+    }
+    window.addEventListener("keydown", teclou);
+    document.body.style.overflow = "hidden"; // trava a rolagem da página atrás do pop-up
+    return () => {
+      window.removeEventListener("keydown", teclou);
+      document.body.style.overflow = "";
+    };
+  }, [escolhido]);
+
   const recente = c.ultimo_followup && diasDesde(c.ultimo_followup) <= 7;
   if (!noVacuo(c) && !recente) return null; // fora do vácuo, nada a fazer aqui
 
@@ -809,6 +828,12 @@ function FollowUp({ c, onAviso, onEnviado }) {
     }
   }
 
+  function fechar() {
+    setEscolhido(null);
+    setTexto(null);
+    setErro("");
+  }
+
   async function copiar() {
     try {
       await navigator.clipboard.writeText(texto.mensagem);
@@ -847,7 +872,7 @@ function FollowUp({ c, onAviso, onEnviado }) {
         </div>
       </div>
 
-      {erro && <div className="alerta" role="alert">{erro}</div>}
+      {erro && !escolhido && <div className="alerta" role="alert">{erro}</div>}
 
       {/* ----- Buscar contatos ----- */}
       {contatos.length === 0 && !buscouVazio && (
@@ -900,7 +925,7 @@ function FollowUp({ c, onAviso, onEnviado }) {
                 </div>
                 <div className="cartao-acoes">
                   <button className="btn-abrir" onClick={() => escrever(p, formato)} disabled={escrevendo}>
-                    {escolhido?.id === p.id ? "Escrevendo ✓" : `Escrever para ${p.nome.split(" ")[0]}`}
+                    Escrever para {p.nome.split(" ")[0]}
                   </button>
                   <a className="btn-link fu-in" href={linkLinkedin(p, c.empresa)} target="_blank" rel="noreferrer" aria-label={`LinkedIn de ${p.nome}`}>in ↗</a>
                 </div>
@@ -913,40 +938,61 @@ function FollowUp({ c, onAviso, onEnviado }) {
         </>
       )}
 
-      {/* ----- Mensagem ----- */}
-      {escolhido && (
-        <div className="fu-mensagem">
-          <h2 className="subtitulo">Mensagem para {escolhido.nome.split(" ")[0]}</h2>
-          <div className="filtros" role="group" aria-label="Formato da mensagem">
-            <button className={formato === "linkedin" ? "chip ativo" : "chip"} onClick={() => escrever(escolhido, "linkedin")} disabled={escrevendo}>Convite do LinkedIn (curta)</button>
-            <button className={formato === "email" ? "chip ativo" : "chip"} onClick={() => escrever(escolhido, "email")} disabled={escrevendo}>E-mail (completa)</button>
+      {/* ----- Pop-up da mensagem ----- */}
+      {escolhido && createPortal(
+        <div className="fu-fundo" onClick={fechar}>
+          <div className="fu-modal" role="dialog" aria-modal="true" aria-labelledby="fu-modal-titulo" onClick={(e) => e.stopPropagation()}>
+            <div className="fu-modal-topo">
+              <div className="cartao-topo">
+                <div className={escolhido.indicado ? "avatar fu-avatar-forte" : "avatar"}>{iniciais(escolhido.nome)}</div>
+                <div>
+                  <h2 id="fu-modal-titulo" className="subtitulo">Mensagem para {escolhido.nome.split(" ")[0]}</h2>
+                  <span>{escolhido.cargo} · {c.empresa}</span>
+                </div>
+              </div>
+              <button className="remover" onClick={fechar} aria-label="Fechar">×</button>
+            </div>
+
+            <div className="filtros" role="group" aria-label="Onde você vai enviar">
+              <button className={formato === "linkedin" ? "chip ativo" : "chip"} onClick={() => escrever(escolhido, "linkedin")} disabled={escrevendo}>LinkedIn (curta)</button>
+              <button className={formato === "email" ? "chip ativo" : "chip"} onClick={() => escrever(escolhido, "email")} disabled={escrevendo}>E-mail (completa)</button>
+            </div>
+
+            {erro && <div className="alerta" role="alert">{erro}</div>}
+
+            {escrevendo && (
+              <div className="fu-escrevendo">
+                <Petere tamanho={60} humor="pensando" />
+                <span>O Petere está juntando o seu perfil com os dados da vaga…</span>
+              </div>
+            )}
+
+            {!escrevendo && texto && (
+              <>
+                {formato === "email" && <small className="suave">Para: {escolhido.email} · Assunto: {texto.assunto}</small>}
+                <label className="campo-texto">
+                  Você pode ajustar o texto antes de enviar
+                  <textarea rows={formato === "email" ? 10 : 4} value={texto.mensagem} onChange={(e) => setTexto({ ...texto, mensagem: e.target.value })} />
+                </label>
+                <small className="suave">{texto.mensagem.length} caracteres</small>
+                <div className="linha">
+                  <button className="btn-destaque" onClick={copiar}>Copiar mensagem</button>
+                  <button className="btn-borda" onClick={() => escrever(escolhido, formato)}>Gerar outra</button>
+                  <a className="btn-borda fu-abrir" href={linkAbrir} target="_blank" rel="noreferrer">
+                    {formato === "email" ? "Abrir no meu e-mail ↗" : "Abrir perfil no LinkedIn ↗"}
+                  </a>
+                </div>
+                <div className="fu-enviado">
+                  <span>Já mandou? Avise o Petere para ele registrar.</span>
+                  <button className="btn-escuro" onClick={marcarEnviado} disabled={enviando}>
+                    {enviando ? "Registrando…" : "Marquei como enviado ✓"}
+                  </button>
+                </div>
+              </>
+            )}
           </div>
-
-          {escrevendo && <p className="suave">O Petere está juntando o seu perfil com os dados da vaga…</p>}
-
-          {!escrevendo && texto && (
-            <>
-              <label className="campo-texto">
-                Você pode ajustar o texto antes de enviar
-                <textarea rows={formato === "email" ? 10 : 4} value={texto.mensagem} onChange={(e) => setTexto({ ...texto, mensagem: e.target.value })} />
-              </label>
-              <small className="suave">{texto.mensagem.length} caracteres</small>
-              <div className="linha">
-                <button className="btn-destaque" onClick={copiar}>Copiar mensagem</button>
-                <button className="btn-borda" onClick={() => escrever(escolhido, formato)}>Gerar outra</button>
-                <a className="btn-borda fu-abrir" href={linkAbrir} target="_blank" rel="noreferrer">
-                  {formato === "email" ? "Abrir no meu e-mail ↗" : "Abrir perfil no LinkedIn ↗"}
-                </a>
-              </div>
-              <div className="fu-enviado">
-                <span>Já mandou? Avise o Petere para ele registrar.</span>
-                <button className="btn-escuro" onClick={marcarEnviado} disabled={enviando}>
-                  {enviando ? "Registrando…" : "Marquei como enviado ✓"}
-                </button>
-              </div>
-            </>
-          )}
-        </div>
+        </div>,
+        document.body
       )}
     </section>
   );
