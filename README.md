@@ -73,7 +73,6 @@ Você escolhe a cor do tema, e o site inteiro muda junto, inclusive o mascote.
 - Etapas do processo ligadas à candidatura (chave estrangeira)
 - Petere, o mascote de pedra, que muda de humor conforme o que acontece
 
-![Linha do processo de uma candidatura](docs/etapas.png)
 
 ---
 
