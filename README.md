@@ -251,8 +251,8 @@ A IA entrou no projeto de dois jeitos.
 Usei o **Claude** para me ajudar a desenvolver os códigos:
 
 - **Design:** criei protótipos das telas e a identidade visual com o claude, tentei da melhor maneira possivel não deixar o site com cara de IA.
-- **Código:** Durante o projeto fui pedindo para que o claude me ajudasse com o código, então pedi para que ele gerasse códigos mais complexos em javascript e pedi para que ele fizesse comigo o frontend, ja que mexia com html, mas fui sempre entendendo o que estava sendo feito, e aprendendo bastante, conferi tudo manualmente, e pude aprender bastante enquanto desenvolvia.
-- **Novas ideias:** as funções de colar vaga e de follow-up com contatos surgiram numa conversa com o meu monitor. Antes de implementar, fiz protótipos das telas com o Claude para testar as ideias.
+- **Código:** Durante o projeto fui pedindo para que o claude me ajudasse com o código, então pedi para que ele gerasse códigos mais complexos em javascript e pedi para que ele fizesse comigo o frontend, ja que eu nao tinha o dominio, mas fui sempre entendendo o que estava sendo feito, e aprendendo bastante, conferi tudo manualmente, e pude aprender bastante enquanto desenvolvia.
+- **Novas ideias:** as funções de colar vaga e de follow-up com contatos surgiram numa conversa com meu monitor do trilha UFPE. Antes de implementar, fiz protótipos das telas com o Claude para testar as ideias.
 
 ### 2. Como funcionalidade do produto
 O **Google Gemini** é usado em quatro lugares, sempre com a mesma regra: usar só as informações que o usuário deu, sem inventar.
