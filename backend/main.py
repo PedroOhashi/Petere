@@ -7,9 +7,11 @@ import schemas
 from database import Base, engine, get_db
 
 import json
+from datetime import date
 from urllib.parse import quote_plus
 
-from ia import ErroIA, gerar_preparacao, gerar_recomendacoes
+from contatos import ErroContatos, buscar_contatos
+from ia import ErroIA, gerar_followup, gerar_preparacao, gerar_recomendacoes
 
 # Cria as tabelas no banco (se ainda não existirem)
 Base.metadata.create_all(bind=engine)
@@ -321,3 +323,79 @@ def ver_recomendacoes(db: Session = Depends(get_db)):
     if recomendacao is None:
         raise HTTPException(status_code=404, detail="Nenhuma recomendação gerada ainda")
     return recomendacao_para_resposta(recomendacao)
+
+# ---------------- CONTATOS (quem trabalha no RH da empresa) ----------------
+
+# BUSCAR contatos no Hunter e salvar nesta candidatura
+@app.post(
+    "/candidaturas/{candidatura_id}/contatos",
+    response_model=list[schemas.ContatoResposta],
+    status_code=status.HTTP_201_CREATED,
+)
+def buscar_contatos_rota(candidatura_id: int, dados: schemas.ContatosBuscar, db: Session = Depends(get_db)):
+    candidatura = buscar_ou_404(db, candidatura_id)
+
+    try:
+        pessoas = buscar_contatos(candidatura.empresa, dados.dominio)
+    except ErroContatos as erro:
+        raise HTTPException(status_code=502, detail=str(erro))
+
+    # Uma busca nova substitui a anterior
+    candidatura.contatos.clear()
+    for pessoa in pessoas:
+        candidatura.contatos.append(models.Contato(**pessoa))
+    db.commit()
+    db.refresh(candidatura)
+    return candidatura.contatos
+
+
+# VER os contatos já encontrados (não gasta crédito do Hunter)
+@app.get("/candidaturas/{candidatura_id}/contatos", response_model=list[schemas.ContatoResposta])
+def listar_contatos(candidatura_id: int, db: Session = Depends(get_db)):
+    candidatura = buscar_ou_404(db, candidatura_id)
+    return candidatura.contatos
+
+
+def buscar_contato_ou_404(db: Session, candidatura_id: int, contato_id: int) -> models.Contato:
+    contato = db.get(models.Contato, contato_id)
+    # O contato precisa existir E ser desta candidatura
+    if contato is None or contato.candidatura_id != candidatura_id:
+        raise HTTPException(status_code=404, detail="Contato não encontrado")
+    return contato
+
+
+# ---------------- FOLLOW-UP ----------------
+
+# ESCREVER a mensagem com a IA (não fica salva: cada clique gera uma nova)
+@app.post("/candidaturas/{candidatura_id}/followup", response_model=schemas.FollowupResposta)
+def escrever_followup(candidatura_id: int, dados: schemas.FollowupPedir, db: Session = Depends(get_db)):
+    candidatura = buscar_ou_404(db, candidatura_id)
+    contato = buscar_contato_ou_404(db, candidatura_id, dados.contato_id)
+
+    perfil = db.get(models.Perfil, 1)
+    if perfil is None:
+        raise HTTPException(
+            status_code=422,
+            detail="Preencha seu perfil na aba Recomendações para o Petere escrever por você.",
+        )
+
+    try:
+        return gerar_followup(candidatura, contato, perfil, dados.formato)
+    except ErroIA as erro:
+        raise HTTPException(status_code=502, detail=str(erro))
+
+
+# MARCAR que o follow-up foi enviado: cria uma etapa e tira a vaga do vácuo
+@app.post("/candidaturas/{candidatura_id}/followup/enviado", response_model=schemas.CandidaturaResposta)
+def marcar_followup_enviado(candidatura_id: int, dados: schemas.FollowupEnviado, db: Session = Depends(get_db)):
+    candidatura = buscar_ou_404(db, candidatura_id)
+    contato = buscar_contato_ou_404(db, candidatura_id, dados.contato_id)
+
+    hoje = date.today()
+    candidatura.ultimo_followup = hoje
+    candidatura.etapas.append(
+        models.Etapa(nome=f"Follow-up para {contato.nome}", data=hoje, resultado="Concluída")
+    )
+    db.commit()
+    db.refresh(candidatura)
+    return candidatura

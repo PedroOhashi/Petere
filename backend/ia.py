@@ -152,3 +152,54 @@ def gerar_recomendacoes(p) -> dict:
             "palavras_chave": [str(x) for x in s.get("palavras_chave", [])][:4],
         })
     return {"resumo": str(dados.get("resumo", "")), "sugestoes": sugestoes}
+
+# ---------------- FOLLOW-UP (mensagem para alguém da empresa) ----------------
+
+def montar_prompt_followup(c, contato, p, formato: str) -> str:
+    primeiro_nome = contato.nome.split()[0]
+    if formato == "linkedin":
+        tamanho = "No máximo 280 caracteres, porque vai no convite de conexão do LinkedIn. Sem assinatura."
+    else:
+        tamanho = "Um e-mail curto: saudação, 2 parágrafos pequenos, uma pergunta no final e assinatura com o nome do candidato."
+
+    if contato.indicado:
+        pedido = "A pessoa trabalha com recrutamento: pergunte o que ela acha do perfil do candidato para a vaga ou em que etapa está o processo."
+    else:
+        pedido = "A pessoa é do RH, mas talvez não conduza esta vaga: peça, com educação, que indique quem está conduzindo o processo."
+
+    return f"""Você é o Petere, um assistente que ajuda estudantes brasileiros na busca por emprego.
+Escreva uma mensagem de follow-up que o candidato vai mandar para {contato.nome} ({contato.cargo}) da empresa {c.empresa}.
+O candidato se candidatou à vaga "{c.vaga}" no dia {c.data_candidatura.strftime('%d/%m/%Y')} e ainda não teve resposta.
+
+Regras:
+- Comece com "Oi, {primeiro_nome}!" e escreva em primeira pessoa, como se fosse o candidato.
+- Use SOMENTE as informações do perfil abaixo. Não invente experiências, empresas, notas ou projetos.
+- Tom educado, confiante e direto. Nada de bajulação nem de cobrança.
+- {pedido}
+- {tamanho}
+
+Responda SOMENTE com um JSON neste formato:
+{{
+  "assunto": "assunto curto para e-mail (sempre preencha, mesmo no LinkedIn)",
+  "mensagem": "o texto completo da mensagem"
+}}
+
+PERFIL DO CANDIDATO
+Nome: {p.nome or "(não informado: não assine com nome)"}
+Área: {p.area}
+Cargo desejado: {p.cargo_desejado}
+Nível: {p.nivel}
+Habilidades: {p.habilidades or "(não informadas)"}
+Sobre: {p.sobre or "(não informado)"}
+"""
+
+
+def gerar_followup(c, contato, p, formato: str) -> dict:
+    dados = chamar_ia(montar_prompt_followup(c, contato, p, formato))
+    mensagem = str(dados.get("mensagem", "")).strip()
+    if not mensagem:
+        raise ErroIA("A IA não conseguiu escrever a mensagem. Tente de novo.")
+    return {
+        "assunto": str(dados.get("assunto", "")).strip() or f"Candidatura – {c.vaga}",
+        "mensagem": mensagem,
+    }

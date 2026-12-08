@@ -13,6 +13,10 @@ import {
   listarCandidaturas,
   listarEtapas,
   verPerfil,
+  buscarContatos,
+  escreverFollowup,
+  listarContatos,
+  marcarFollowupEnviado,
   verPreparacao,
   verRecomendacoes,
   salvarConfiguracao,
@@ -38,6 +42,8 @@ function diasDesde(data) {
 }
 
 function noVacuo(c) {
+  // Mandou follow-up nos últimos 7 dias: dá um tempo para a empresa responder
+  if (c.ultimo_followup && diasDesde(c.ultimo_followup) <= 7) return false;
   // Você mesmo marcou que a empresa não respondeu
   if (c.status === "Sem resposta") return true;
   // Ou o Petere percebeu: inscrito há mais de 15 dias sem novidade
@@ -312,6 +318,7 @@ async function atualizarCandidatura(c, dados) {
           onSalvarTextos={(dados) => atualizarCandidatura(selecionada, dados)}
           onPreparar={() => setTela("prep")}
           onAviso={mostrarAviso}
+          onAtualizada={(atualizada) => setCandidaturas((lista) => lista.map((x) => (x.id === atualizada.id ? atualizada : x)))}
         />
       )}
       {/* ---------- Tela: Preparação com IA ---------- */}
@@ -551,7 +558,7 @@ function formatarData(data) {
   return `${dia}/${mes}/${ano}`;
 }
 
-function Detalhe({ c, onVoltar, onMudarStatus, onSalvarTextos, onPreparar, onAviso }) {
+function Detalhe({ c, onVoltar, onMudarStatus, onSalvarTextos, onPreparar, onAviso, onAtualizada }) {
   const [etapas, setEtapas] = useState([]);
   const [nome, setNome] = useState("");
   const [data, setData] = useState("");
@@ -641,7 +648,14 @@ function Detalhe({ c, onVoltar, onMudarStatus, onSalvarTextos, onPreparar, onAvi
               </select>
             </label>
           </div>
-
+          <FollowUp
+            c={c}
+            onAviso={onAviso}
+            onEnviado={(atualizada) => {
+              onAtualizada(atualizada);
+              listarEtapas(c.id).then(setEtapas); // recarrega para mostrar a etapa nova
+            }}
+          />
           <h2 className="subtitulo">Linha do processo</h2>
           {etapas.length === 0 && <p className="suave">Nenhuma etapa ainda. Adicione a primeira abaixo.</p>}
 
@@ -715,6 +729,226 @@ function Detalhe({ c, onVoltar, onMudarStatus, onSalvarTextos, onPreparar, onAvi
         </aside>
       </div>
     </main>
+  );
+}
+
+// ---------- Follow-up: achar alguém do RH e escrever para essa pessoa ----------
+function iniciais(nome) {
+  return nome.split(" ").filter(Boolean).slice(0, 2).map((p) => p[0].toUpperCase()).join("");
+}
+
+function linkLinkedin(contato, empresa) {
+  // Se o Hunter não trouxe o perfil, o código monta uma busca pela pessoa no LinkedIn
+  return contato.linkedin || `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(contato.nome + " " + empresa)}`;
+}
+
+function FollowUp({ c, onAviso, onEnviado }) {
+  const [contatos, setContatos] = useState([]);
+  const [dominio, setDominio] = useState("");
+  const [buscando, setBuscando] = useState(false);
+  const [buscouVazio, setBuscouVazio] = useState(false);
+  const [erro, setErro] = useState("");
+  const [escolhido, setEscolhido] = useState(null);
+  const [formato, setFormato] = useState("linkedin");
+  const [texto, setTexto] = useState(null); // { assunto, mensagem }
+  const [escrevendo, setEscrevendo] = useState(false);
+  const [enviando, setEnviando] = useState(false);
+
+  // Ao abrir: mostra os contatos que já foram buscados antes (não gasta crédito)
+  useEffect(() => {
+    listarContatos(c.id).then(setContatos).catch(() => {});
+  }, [c.id]);
+
+  const recente = c.ultimo_followup && diasDesde(c.ultimo_followup) <= 7;
+  if (!noVacuo(c) && !recente) return null; // fora do vácuo, nada a fazer aqui
+
+  // Já mandou follow-up nos últimos 7 dias: só mostra o aviso
+  if (recente) {
+    return (
+      <div className="fu-feito pontilhado">
+        <Petere tamanho={80} humor="feliz" />
+        <div className="fu-texto">
+          <strong>Follow-up enviado em {formatarData(c.ultimo_followup)}</strong>
+          <span>Se não tiver resposta em 7 dias, o Petere te avisa de novo.</span>
+        </div>
+      </div>
+    );
+  }
+
+  async function buscar(e) {
+    e.preventDefault();
+    setBuscando(true);
+    setErro("");
+    setBuscouVazio(false);
+    setEscolhido(null);
+    setTexto(null);
+    try {
+      const lista = await buscarContatos(c.id, dominio.trim()); // POST → 201
+      setContatos(lista);
+      setBuscouVazio(lista.length === 0);
+      if (lista.length > 0) onAviso(`Achei ${lista.length} ${lista.length === 1 ? "pessoa" : "pessoas"} de RH!`);
+    } catch (er) {
+      setErro(er.status === 422 ? "Digite só o site da empresa, ex.: empresa.com.br" : er.dados?.detail || "Não consegui buscar os contatos.");
+    } finally {
+      setBuscando(false);
+    }
+  }
+
+  async function escrever(contato, fmt) {
+    setEscolhido(contato);
+    setFormato(fmt);
+    setEscrevendo(true);
+    setErro("");
+    try {
+      setTexto(await escreverFollowup(c.id, contato.id, fmt)); // POST
+    } catch (er) {
+      setTexto(null);
+      setErro(er.dados?.detail || "Não consegui escrever a mensagem.");
+    } finally {
+      setEscrevendo(false);
+    }
+  }
+
+  async function copiar() {
+    try {
+      await navigator.clipboard.writeText(texto.mensagem);
+      onAviso("Mensagem copiada!");
+    } catch {
+      onAviso("Não consegui copiar. Selecione o texto e copie manualmente.");
+    }
+  }
+
+  async function marcarEnviado() {
+    setEnviando(true);
+    try {
+      const atualizada = await marcarFollowupEnviado(c.id, escolhido.id); // POST
+      onEnviado(atualizada);
+      onAviso("Etapa registrada: Follow-up enviado");
+    } catch {
+      onAviso("Não consegui registrar o follow-up.");
+    } finally {
+      setEnviando(false);
+    }
+  }
+
+  const linkAbrir = escolhido && texto && (formato === "email"
+    ? `mailto:${escolhido.email}?subject=${encodeURIComponent(texto.assunto)}&body=${encodeURIComponent(texto.mensagem)}`
+    : linkLinkedin(escolhido, c.empresa));
+  const buscaLinkedin = `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent("recrutador " + c.empresa)}`;
+  const humor = buscando || escrevendo ? "pensando" : erro ? "preocupado" : texto ? "feliz" : "preocupado";
+
+  return (
+    <section className="fu">
+      <div className="fu-alerta">
+        <Petere tamanho={76} humor={humor} />
+        <div className="fu-texto">
+          <strong>No vácuo há {diasDesde(c.data_candidatura)} dias</strong>
+          <span>O Petere pode achar quem trabalha com recrutamento na {c.empresa} para você falar direto.</span>
+        </div>
+      </div>
+
+      {erro && <div className="alerta" role="alert">{erro}</div>}
+
+      {/* ----- Buscar contatos ----- */}
+      {contatos.length === 0 && !buscouVazio && (
+        <form className="fu-busca" onSubmit={buscar} noValidate>
+          <label>
+            Site da empresa
+            <input value={dominio} onChange={(e) => setDominio(e.target.value)} placeholder="Ex.: empresa.com.br" />
+            <small>Com o site a busca fica mais certeira. Sem ele, o Petere tenta pelo nome da empresa.</small>
+          </label>
+          <button type="submit" className="btn-escuro" disabled={buscando}>
+            {buscando ? "Procurando…" : "Encontrar contatos"}
+          </button>
+        </form>
+      )}
+
+      {/* ----- Ninguém encontrado ----- */}
+      {buscouVazio && (
+        <div className="fu-vazio">
+          <strong>Não achei ninguém de RH nessa empresa.</strong>
+          <span>Isso acontece com empresas pequenas. Tente pelo LinkedIn: a busca já vem pronta.</span>
+          <div className="linha">
+            <a className="btn-link" href={buscaLinkedin} target="_blank" rel="noreferrer">Buscar recrutadores no LinkedIn ↗</a>
+            <button className="btn-claro" onClick={() => setBuscouVazio(false)}>Tentar outro site</button>
+          </div>
+        </div>
+      )}
+
+      {/* ----- Quem contatar ----- */}
+      {contatos.length > 0 && (
+        <>
+          <div className="fu-titulo">
+            <h2 className="subtitulo">Quem contatar</h2>
+            <span>{contatos.length} {contatos.length === 1 ? "pessoa" : "pessoas"} de RH · fonte: Hunter.io</span>
+          </div>
+          <div className="fu-grade">
+            {contatos.map((p) => (
+              <article key={p.id} className={escolhido?.id === p.id ? "fu-card ativo" : "fu-card"}>
+                <div className="cartao-topo">
+                  <div className={p.indicado ? "avatar fu-avatar-forte" : "avatar"}>{iniciais(p.nome)}</div>
+                  <div>
+                    <strong>{p.nome}</strong>
+                    <span>{p.cargo}</span>
+                  </div>
+                </div>
+                {p.indicado && <span className="fu-indicado">★ Mais indicado: trabalha com recrutamento</span>}
+                <div className="fu-confianca">
+                  <div className="fu-linha"><span>{p.email}</span><b>{p.confianca}%</b></div>
+                  <div className="fu-barra"><div style={{ width: `${p.confianca}%` }} /></div>
+                  <small>confiança de que o e-mail está certo</small>
+                </div>
+                <div className="cartao-acoes">
+                  <button className="btn-abrir" onClick={() => escrever(p, formato)} disabled={escrevendo}>
+                    {escolhido?.id === p.id ? "Escrevendo ✓" : `Escrever para ${p.nome.split(" ")[0]}`}
+                  </button>
+                  <a className="btn-link fu-in" href={linkLinkedin(p, c.empresa)} target="_blank" rel="noreferrer" aria-label={`LinkedIn de ${p.nome}`}>in ↗</a>
+                </div>
+              </article>
+            ))}
+          </div>
+          <button className="fu-rebuscar" onClick={() => { setContatos([]); setEscolhido(null); setTexto(null); }}>
+            Buscar de novo com outro site
+          </button>
+        </>
+      )}
+
+      {/* ----- Mensagem ----- */}
+      {escolhido && (
+        <div className="fu-mensagem">
+          <h2 className="subtitulo">Mensagem para {escolhido.nome.split(" ")[0]}</h2>
+          <div className="filtros" role="group" aria-label="Formato da mensagem">
+            <button className={formato === "linkedin" ? "chip ativo" : "chip"} onClick={() => escrever(escolhido, "linkedin")} disabled={escrevendo}>Convite do LinkedIn (curta)</button>
+            <button className={formato === "email" ? "chip ativo" : "chip"} onClick={() => escrever(escolhido, "email")} disabled={escrevendo}>E-mail (completa)</button>
+          </div>
+
+          {escrevendo && <p className="suave">O Petere está juntando o seu perfil com os dados da vaga…</p>}
+
+          {!escrevendo && texto && (
+            <>
+              <label className="campo-texto">
+                Você pode ajustar o texto antes de enviar
+                <textarea rows={formato === "email" ? 10 : 4} value={texto.mensagem} onChange={(e) => setTexto({ ...texto, mensagem: e.target.value })} />
+              </label>
+              <small className="suave">{texto.mensagem.length} caracteres</small>
+              <div className="linha">
+                <button className="btn-destaque" onClick={copiar}>Copiar mensagem</button>
+                <button className="btn-borda" onClick={() => escrever(escolhido, formato)}>Gerar outra</button>
+                <a className="btn-borda fu-abrir" href={linkAbrir} target="_blank" rel="noreferrer">
+                  {formato === "email" ? "Abrir no meu e-mail ↗" : "Abrir perfil no LinkedIn ↗"}
+                </a>
+              </div>
+              <div className="fu-enviado">
+                <span>Já mandou? Avise o Petere para ele registrar.</span>
+                <button className="btn-escuro" onClick={marcarEnviado} disabled={enviando}>
+                  {enviando ? "Registrando…" : "Marquei como enviado ✓"}
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -929,7 +1163,7 @@ function MeuPetere({ config, onSalvar }) {
 const NIVEIS = ["Estágio", "Trainee", "Júnior", "Pleno", "Sênior"];
 const MODALIDADES = ["Qualquer", "Presencial", "Híbrido", "Remoto"];
 const PERFIL_VAZIO = {
-  area: "", cargo_desejado: "", nivel: "Estágio", cidade: "",
+  nome: "", area: "", cargo_desejado: "", nivel: "Estágio", cidade: "",
   modalidade: "Qualquer", habilidades: "", sobre: "",
 };
 
@@ -981,6 +1215,7 @@ function Recomendacoes({ onCadastrar, onAviso }) {
     try {
       await salvarPerfil({
         ...form,
+        nome: form.nome.trim() || null,
         area: form.area.trim(),
         cargo_desejado: form.cargo_desejado.trim(),
         cidade: form.cidade.trim() || null,
@@ -1038,6 +1273,11 @@ function Recomendacoes({ onCadastrar, onAviso }) {
           {erros.geral && <div className="alerta" role="alert">{erros.geral}</div>}
 
           <div className="campos">
+            <label>
+              Seu nome
+              <input value={form.nome} onChange={mudar("nome")} placeholder="Ex.: Pedro" />
+              <small>Usado nas mensagens de follow-up.</small>
+            </label>
             <label>
               Área *
               <input className={erros.area ? "invalido" : ""} value={form.area} onChange={mudar("area")} placeholder="Ex.: Tecnologia, Marketing, Design" />

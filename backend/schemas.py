@@ -1,7 +1,7 @@
 from typing import Literal, Optional
 from datetime import date, datetime
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 # Só estes valores são aceitos. Qualquer outro → erro 422
 Status = Literal["Inscrito", "Em processo", "Aprovado", "Reprovado", "Sem resposta"]
@@ -38,6 +38,7 @@ class CandidaturaAtualizar(BaseModel):
 class CandidaturaResposta(CandidaturaBase):
     """O que a API DEVOLVE (inclui o id)."""
     id: int
+    ultimo_followup: Optional[date] = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -87,6 +88,7 @@ Modalidade = Literal["Qualquer", "Presencial", "Híbrido", "Remoto"]
 
 
 class PerfilBase(BaseModel):
+    nome: Optional[str] = Field(default=None, max_length=80, examples=["Pedro"])
     area: str = Field(min_length=1, max_length=60, examples=["Tecnologia"])
     cargo_desejado: str = Field(min_length=1, max_length=80, examples=["Desenvolvedor Back-end"])
     nivel: Nivel = "Estágio"
@@ -112,3 +114,56 @@ class RecomendacaoResposta(BaseModel):
     criado_em: datetime
     resumo: str
     sugestoes: list[Sugestao]
+
+
+# ---------------- CONTATOS E FOLLOW-UP ----------------
+
+class ContatosBuscar(BaseModel):
+    """O que o usuário envia para buscar contatos: o site da empresa (opcional)."""
+    dominio: Optional[str] = Field(default=None, max_length=2000, examples=["mandacarutech.com.br"])
+
+    @field_validator("dominio")
+    @classmethod
+    def limpar_dominio(cls, valor):
+        """Aceita 'https://www.empresa.com.br/carreiras' e transforma em 'empresa.com.br'."""
+        if valor is None:
+            return None
+        valor = valor.strip().lower()
+        for inicio in ("https://", "http://"):
+            valor = valor.removeprefix(inicio)
+        valor = valor.removeprefix("www.").split("/")[0].split("?")[0]
+        if not valor:
+            return None
+        if "." not in valor or " " in valor:
+            raise ValueError("Digite só o site da empresa, ex.: empresa.com.br")
+        return valor
+
+
+class ContatoResposta(BaseModel):
+    id: int
+    candidatura_id: int
+    nome: str
+    cargo: str
+    email: str
+    linkedin: Optional[str] = None
+    confianca: int
+    indicado: bool
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+Formato = Literal["linkedin", "email"]
+
+
+class FollowupPedir(BaseModel):
+    contato_id: int
+    formato: Formato = "linkedin"
+
+
+class FollowupResposta(BaseModel):
+    assunto: str   # usado só no e-mail
+    mensagem: str
+
+
+class FollowupEnviado(BaseModel):
+    contato_id: int

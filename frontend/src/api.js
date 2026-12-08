@@ -61,3 +61,16 @@ export const salvarPerfil = (dados) =>
 export const verRecomendacoes = () => pedir("/recomendacoes");
 
 export const gerarRecomendacoes = () => pedir("/recomendacoes", { method: "POST" });
+
+// ---------- Contatos e follow-up ----------
+export const listarContatos = (candidaturaId) =>
+  pedir(`/candidaturas/${candidaturaId}/contatos`);
+
+export const buscarContatos = (candidaturaId, dominio) =>
+  pedir(`/candidaturas/${candidaturaId}/contatos`, { method: "POST", body: JSON.stringify({ dominio: dominio || null }) });
+
+export const escreverFollowup = (candidaturaId, contatoId, formato) =>
+  pedir(`/candidaturas/${candidaturaId}/followup`, { method: "POST", body: JSON.stringify({ contato_id: contatoId, formato }) });
+
+export const marcarFollowupEnviado = (candidaturaId, contatoId) =>
+  pedir(`/candidaturas/${candidaturaId}/followup/enviado`, { method: "POST", body: JSON.stringify({ contato_id: contatoId }) });
