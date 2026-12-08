@@ -22,6 +22,7 @@ import {
   verRecomendacoes,
   salvarConfiguracao,
   salvarPerfil,
+  lerVaga,
   verConfiguracao
 } from "./api";
 
@@ -431,16 +432,59 @@ function BotaoSegurar({ onConfirmar, nome }) {
 
 // ---------- Formulário de nova candidatura ----------
 const FORM_VAZIO = { empresa: "", vaga: "", link: "", status: "Inscrito", descricao_vaga: "", sobre_empresa: "" };
+const PASSOS_LEITURA = ["Separando a vaga do resto da página…", "Encontrando empresa e cargo…", "Organizando a descrição…"];
 
 function NovaCandidatura({ onSalvar, onCancelar, inicial }) {
   const [form, setForm] = useState({ ...FORM_VAZIO, ...inicial });
   const [erros, setErros] = useState({});
+  // Vindo das recomendações (já com o cargo), abre direto no formulário
+  const [modo, setModo] = useState(inicial ? "manual" : "colar");
+  const [textoColado, setTextoColado] = useState("");
+  const [linkColado, setLinkColado] = useState("");
+  const [lendo, setLendo] = useState(false);
+  const [passo, setPasso] = useState(0);
+  const [erroColar, setErroColar] = useState("");
+  const [doPetere, setDoPetere] = useState([]); // campos que a IA preencheu
+
+  // Enquanto o Petere lê, troca a frase a cada 1,5 segundo
+  useEffect(() => {
+    if (!lendo) return;
+    setPasso(0);
+    const t = setInterval(() => setPasso((p) => Math.min(p + 1, PASSOS_LEITURA.length - 1)), 1500);
+    return () => clearInterval(t);
+  }, [lendo]);
 
   function mudar(campo) {
     return (e) => {
       setForm({ ...form, [campo]: e.target.value });
       setErros({ ...erros, [campo]: "" });
     };
+  }
+
+  async function lerColado() {
+    if (textoColado.trim().length < 30) {
+      setErroColar("Cole a página da vaga inteira. O texto está curto demais.");
+      return;
+    }
+    setLendo(true);
+    setErroColar("");
+    try {
+      const campos = await lerVaga(textoColado, linkColado.trim()); // POST /ler-vaga
+      // Só entram os campos que o Petere achou; o resto fica como estava
+      const achados = Object.keys(campos).filter((k) => campos[k]);
+      const novo = { ...form };
+      achados.forEach((k) => { novo[k] = campos[k]; });
+      setForm(novo);
+      setDoPetere(achados);
+      setErros({});
+      setModo("manual"); // mostra o formulário preenchido para conferir
+    } catch (er) {
+      setErroColar(er.dados?.detail && typeof er.dados.detail === "string"
+        ? er.dados.detail
+        : "Não consegui ler a vaga. Tente de novo ou preencha à mão.");
+    } finally {
+      setLendo(false);
+    }
   }
 
   async function enviar(e) {
@@ -478,67 +522,125 @@ function NovaCandidatura({ onSalvar, onCancelar, inicial }) {
     }
   }
 
+  // Selinho "✨ do Petere" ao lado dos campos que a IA preencheu
+  const selo = (campo) => doPetere.includes(campo) && <span className="selo-ia">✨ do Petere</span>;
   const temErro = Object.values(erros).some(Boolean);
+  const humor = lendo ? "pensando" : erroColar || temErro ? "preocupado" : doPetere.length > 0 || form.empresa ? "feliz" : "normal";
 
   return (
     <main className="entrar form-layout">
       <form className="form" onSubmit={enviar} noValidate>
-        <h1>Nova candidatura</h1>
-        {temErro && (
-          <div className="alerta" role="alert">
-            {erros.geral || "Faltou preencher ou corrigir os campos marcados."}
+        <div className="nova-topo">
+          <h1>Nova candidatura</h1>
+          <div className="abas" role="group" aria-label="Como cadastrar">
+            <button type="button" className={modo === "colar" ? "ativo" : ""} onClick={() => setModo("colar")}>✨ Colar vaga</button>
+            <button type="button" className={modo === "manual" ? "ativo" : ""} onClick={() => setModo("manual")}>Preencher à mão</button>
           </div>
+        </div>
+
+        {/* ----- Modo "Colar vaga" ----- */}
+        {modo === "colar" && (
+          <>
+            <label>
+              Cole aqui a página da vaga
+              <small>Abra a vaga no LinkedIn, Gupy ou Indeed, aperte ⌘A e ⌘C (no Windows, Ctrl+A e Ctrl+C) e cole aqui. Pode vir com menu e tudo: o Petere separa o que importa.</small>
+              <textarea rows={10} value={textoColado} onChange={(e) => { setTextoColado(e.target.value); setErroColar(""); }} disabled={lendo} />
+            </label>
+            <label>
+              Link da vaga (opcional)
+              <input type="url" value={linkColado} onChange={(e) => setLinkColado(e.target.value)} placeholder="https://" disabled={lendo} />
+            </label>
+
+            {erroColar && <div className="alerta" role="alert">{erroColar}</div>}
+
+            {lendo && (
+              <div className="lendo-vaga">
+                <Petere tamanho={56} humor="pensando" />
+                <strong>{PASSOS_LEITURA[passo]}</strong>
+              </div>
+            )}
+
+            <div className="linha fim">
+              <button type="button" className="btn-borda" onClick={onCancelar}>Cancelar</button>
+              <button type="button" className="btn-escuro" onClick={lerColado} disabled={lendo}>
+                {lendo ? "Lendo…" : "Preencher com o Petere"}
+              </button>
+            </div>
+          </>
         )}
 
-        <div className="campos">
-          <label>
-            Empresa *
-            <input className={erros.empresa ? "invalido" : ""} value={form.empresa} onChange={mudar("empresa")} placeholder="Ex.: Porto Digital Labs" />
-            <small className="erro">{erros.empresa}</small>
-          </label>
-          <label>
-            Vaga *
-            <input className={erros.vaga ? "invalido" : ""} value={form.vaga} onChange={mudar("vaga")} placeholder="Ex.: Estágio em Desenvolvimento" />
-            <small className="erro">{erros.vaga}</small>
-          </label>
-          <label>
-            Link da vaga
-            <input type="url" value={form.link} onChange={mudar("link")} placeholder="https://" />
-          </label>
-          <label>
-            Status
-            <select value={form.status} onChange={mudar("status")}>
-              {STATUS.map((s) => <option key={s}>{s}</option>)}
-            </select>
-          </label>
-        </div>
+        {/* ----- Formulário (preenchido à mão ou pelo Petere) ----- */}
+        {modo === "manual" && (
+          <>
+            {doPetere.length > 0 && (
+              <div className="preenchido-ia">
+                <Petere tamanho={44} humor="feliz" />
+                <div>
+                  <strong>Pronto! Preenchi {doPetere.length} {doPetere.length === 1 ? "campo" : "campos"} com o texto que você colou.</strong>
+                  <span>Confira antes de salvar. Os campos com ✨ vieram do Petere e você pode mudar qualquer um.</span>
+                </div>
+              </div>
+            )}
 
-        <label>
-          Descrição da vaga
-          <small>Cole o texto do anúncio. O Petere usa isso na preparação.</small>
-          <textarea rows={3} value={form.descricao_vaga} onChange={mudar("descricao_vaga")} />
-        </label>
-        <label>
-          Sobre a empresa
-          <small>Cole o “Sobre nós” ou a página de carreiras.</small>
-          <textarea rows={3} value={form.sobre_empresa} onChange={mudar("sobre_empresa")} />
-        </label>
+            {temErro && (
+              <div className="alerta" role="alert">
+                {erros.geral || "Faltou preencher ou corrigir os campos marcados."}
+              </div>
+            )}
 
-        <div className="linha fim">
-          <button type="button" className="btn-borda" onClick={onCancelar}>Cancelar</button>
-          <button type="submit" className="btn-escuro">Salvar candidatura</button>
-        </div>
+            <div className="campos">
+              <label>
+                <span>Empresa * {selo("empresa")}</span>
+                <input className={erros.empresa ? "invalido" : ""} value={form.empresa} onChange={mudar("empresa")} placeholder="Ex.: Porto Digital Labs" />
+                <small className="erro">{erros.empresa}</small>
+              </label>
+              <label>
+                <span>Vaga * {selo("vaga")}</span>
+                <input className={erros.vaga ? "invalido" : ""} value={form.vaga} onChange={mudar("vaga")} placeholder="Ex.: Estágio em Desenvolvimento" />
+                <small className="erro">{erros.vaga}</small>
+              </label>
+              <label>
+                <span>Link da vaga {selo("link")}</span>
+                <input type="url" value={form.link} onChange={mudar("link")} placeholder="https://" />
+              </label>
+              <label>
+                Status
+                <select value={form.status} onChange={mudar("status")}>
+                  {STATUS.map((s) => <option key={s}>{s}</option>)}
+                </select>
+              </label>
+            </div>
+
+            <label>
+              <span>Descrição da vaga {selo("descricao_vaga")}</span>
+              <small>Cole o texto do anúncio. O Petere usa isso na preparação.</small>
+              <textarea rows={doPetere.includes("descricao_vaga") ? 6 : 3} value={form.descricao_vaga} onChange={mudar("descricao_vaga")} />
+            </label>
+            <label>
+              <span>Sobre a empresa {selo("sobre_empresa")}</span>
+              <small>Cole o “Sobre nós” ou a página de carreiras.</small>
+              <textarea rows={3} value={form.sobre_empresa} onChange={mudar("sobre_empresa")} />
+            </label>
+
+            <div className="linha fim">
+              <button type="button" className="btn-borda" onClick={onCancelar}>Cancelar</button>
+              <button type="submit" className="btn-escuro">Salvar candidatura</button>
+            </div>
+          </>
+        )}
       </form>
 
       <aside className="form-lado pontilhado">
         <div className="balao">
           <p>
-            {temErro
-              ? "Opa, faltou o nome da empresa ou da vaga. Sem isso eu não consigo guardar!"
-              : "Quanto mais texto você colar sobre a vaga e a empresa, melhor fica a sua preparação."}
+            {modo === "colar"
+              ? "Em vez de digitar campo por campo, cole a vaga inteira. Eu encontro a empresa, o cargo e a descrição para você."
+              : temErro
+                ? "Opa, faltou o nome da empresa ou da vaga. Sem isso eu não consigo guardar!"
+                : "Quanto mais texto você colar sobre a vaga e a empresa, melhor fica a sua preparação."}
           </p>
         </div>
-        <Petere tamanho={190} humor={temErro ? "preocupado" : form.empresa ? "feliz" : "normal"} />
+        <Petere tamanho={190} humor={humor} />
       </aside>
     </main>
   );

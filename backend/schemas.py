@@ -167,3 +167,19 @@ class FollowupResposta(BaseModel):
 
 class FollowupEnviado(BaseModel):
     contato_id: int
+
+# ---------------- COLAR VAGA ----------------
+
+class LerVagaPedir(BaseModel):
+    """O texto da página da vaga, colado pelo usuário."""
+    texto: str = Field(min_length=30, max_length=30000)
+    link: Optional[str] = Field(default=None, max_length=500)
+
+
+class LerVagaResposta(BaseModel):
+    """Os campos que o Petere encontrou. O que não encontrou volta vazio (null)."""
+    empresa: Optional[str] = None
+    vaga: Optional[str] = None
+    link: Optional[str] = None
+    descricao_vaga: Optional[str] = None
+    sobre_empresa: Optional[str] = None

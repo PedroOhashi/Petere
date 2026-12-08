@@ -74,3 +74,7 @@ export const escreverFollowup = (candidaturaId, contatoId, formato) =>
 
 export const marcarFollowupEnviado = (candidaturaId, contatoId) =>
   pedir(`/candidaturas/${candidaturaId}/followup/enviado`, { method: "POST", body: JSON.stringify({ contato_id: contatoId }) });
+
+// ---------- Colar vaga ----------
+export const lerVaga = (texto, link) =>
+  pedir("/ler-vaga", { method: "POST", body: JSON.stringify({ texto, link: link || null }) });

@@ -203,3 +203,49 @@ def gerar_followup(c, contato, p, formato: str) -> dict:
         "assunto": str(dados.get("assunto", "")).strip() or f"Candidatura – {c.vaga}",
         "mensagem": mensagem,
     }
+
+# ---------------- COLAR VAGA (a IA lê a página e preenche o formulário) ----------------
+
+def montar_prompt_ler_vaga(texto: str) -> str:
+    return f"""Você é o Petere, um assistente que ajuda estudantes brasileiros a organizar candidaturas.
+O usuário copiou a página inteira de uma vaga (LinkedIn, Gupy, Indeed ou outro site) e colou abaixo.
+A página pode ter menus, botões, rodapé e outras vagas misturados. Encontre APENAS a vaga principal.
+
+Regras:
+- Use SOMENTE o que está no texto. Não invente nada.
+- Se não encontrar um campo, devolva null nele.
+- "descricao_vaga": copie o texto da vaga (atividades, requisitos, benefícios), sem menus nem botões.
+- "sobre_empresa": copie o trecho que fala da empresa, se existir.
+- "link": só se aparecer um link da vaga escrito no texto.
+- Se o texto não tiver nenhuma vaga de emprego ou estágio, devolva tudo null.
+
+Responda SOMENTE com um JSON neste formato:
+{{
+  "empresa": "nome da empresa ou null",
+  "vaga": "título da vaga ou null",
+  "link": "link da vaga ou null",
+  "descricao_vaga": "texto da vaga ou null",
+  "sobre_empresa": "texto sobre a empresa ou null"
+}}
+
+TEXTO COLADO:
+{texto}
+"""
+
+
+def ler_vaga(texto: str) -> dict:
+    dados = chamar_ia(montar_prompt_ler_vaga(texto))
+
+    def limpar(campo: str, tamanho: int) -> str | None:
+        valor = dados.get(campo)
+        if not valor or str(valor).strip().lower() in ("null", "none"):
+            return None
+        return str(valor).strip()[:tamanho]  # corta no tamanho que o banco aceita
+
+    return {
+        "empresa": limpar("empresa", 100),
+        "vaga": limpar("vaga", 100),
+        "link": limpar("link", 500),
+        "descricao_vaga": limpar("descricao_vaga", 10000),
+        "sobre_empresa": limpar("sobre_empresa", 5000),
+    }

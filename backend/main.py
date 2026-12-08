@@ -11,7 +11,7 @@ from datetime import date
 from urllib.parse import quote_plus
 
 from contatos import ErroContatos, buscar_contatos
-from ia import ErroIA, gerar_followup, gerar_preparacao, gerar_recomendacoes
+from ia import ErroIA, gerar_followup, gerar_preparacao, gerar_recomendacoes, ler_vaga
 
 # Cria as tabelas no banco (se ainda não existirem)
 Base.metadata.create_all(bind=engine)
@@ -399,3 +399,25 @@ def marcar_followup_enviado(candidatura_id: int, dados: schemas.FollowupEnviado,
     db.commit()
     db.refresh(candidatura)
     return candidatura
+
+# ---------------- COLAR VAGA ----------------
+
+# LER o texto colado e devolver os campos do formulário (não salva nada!)
+@app.post("/ler-vaga", response_model=schemas.LerVagaResposta)
+def ler_vaga_rota(dados: schemas.LerVagaPedir):
+    try:
+        campos = ler_vaga(dados.texto)
+    except ErroIA as erro:
+        raise HTTPException(status_code=502, detail=str(erro))
+
+    # Sem empresa e sem vaga, o texto não era de uma vaga
+    if not campos["empresa"] and not campos["vaga"]:
+        raise HTTPException(
+            status_code=422,
+            detail="Não achei uma vaga nesse texto. Confira se copiou a página certa ou preencha à mão.",
+        )
+
+    # O link que o usuário digitou vale mais que o que a IA achou no texto
+    if dados.link and dados.link.strip():
+        campos["link"] = dados.link.strip()
+    return campos
